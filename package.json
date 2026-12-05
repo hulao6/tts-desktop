@@ -1,6 +1,6 @@
 {
   "name": "fish-tts-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Fish Audio TTS 桌面客户端 - 基于 Fish Audio API 的语音合成工具",
   "main": "main.js",
   "author": "",
