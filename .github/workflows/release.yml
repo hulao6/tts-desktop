@@ -1,0 +1,67 @@
+name: 打包并发布
+
+# 触发方式：
+# 1. push 一个 v 开头的标签（如 v1.0.2）→ 自动打包并创建 Release
+# 2. 在 Actions 页面手动运行 → 只打包上传为构建产物，不发布 Release（用于验证）
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+# GITHUB_TOKEN 需要写权限才能创建 Release / 上传资产
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 运行测试
+        # 只跑纯 mock 测试；api-error-test 依赖真实网络，不放进 CI 以免不稳定
+        run: node test/clone-test.js
+
+      - name: 打包 Windows 安装包
+        run: npm run dist:win
+
+      - name: 校验产物
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem dist/*.exe
+          if ($files.Count -lt 2) { throw "产物数量不足，期望 2 个 exe，实际 $($files.Count) 个" }
+          foreach ($f in $files) {
+            if ($f.Length -lt 1MB) { throw "产物异常过小: $($f.Name)" }
+            Write-Host "OK $($f.Name) ($([math]::Round($f.Length / 1MB, 1)) MB)"
+          }
+
+      - name: 上传为构建产物（手动运行时保留，便于下载验证）
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          path: |
+            dist/*.exe
+          if-no-files-found: error
+
+      - name: 发布到 GitHub Release
+        # 仅 tag 推送时发布；手动运行只产出 artifacts
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.exe
+          generate_release_notes: true
+          draft: false
+          prerelease: false
