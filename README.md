@@ -18,6 +18,27 @@
 - 📜 **历史记录**：自动记录最近 100 条合成历史，支持重新播放
 - 🔐 **安全存储**：API Key 使用 Windows DPAPI / macOS Keychain 系统级加密，不明文落盘
 
+## 📸 界面预览
+
+![主界面](assets/screenshots/01-main界面.png)
+
+<details>
+<summary>点击展开更多界面</summary>
+
+### 音色克隆
+
+上传参考音频，一键生成专属音色：
+
+![音色克隆](assets/screenshots/02-音色克隆.png)
+
+### 设置与音色管理
+
+配置 API Key、自动播放，管理克隆音色：
+
+![设置与音色管理](assets/screenshots/03-设置与音色管理.png)
+
+</details>
+
 ## 🚀 快速开始
 
 ### 1. 获取 API Key
