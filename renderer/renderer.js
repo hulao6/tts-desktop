@@ -183,10 +183,17 @@
     dom.saveDirInput.value = config.saveDir || '';
     dom.autoPlayCheck.checked = config.autoPlay === true;
 
-    const speed = Number(config.speed);
-    dom.speedRange.value = isFinite(speed) && config.speed !== undefined && config.speed !== null
-      ? String(Math.min(2, Math.max(0.5, speed)))
-      : String(Number(cache.speed) || 1);
+    // 语速优先取本地缓存（用户最近的调整），其次配置文件，最后默认 1.0
+    // 注意：config.speed 有默认值 1.0，直接判断会恒定为真，导致缓存值被忽略
+    const cachedSpeed = Number(cache.speed);
+    const configSpeed = Number(config.speed);
+    let speed = 1;
+    if (isFinite(cachedSpeed) && cache.speed !== undefined && cache.speed !== null) {
+      speed = cachedSpeed;
+    } else if (isFinite(configSpeed) && config.speed !== undefined && config.speed !== null) {
+      speed = configSpeed;
+    }
+    dom.speedRange.value = String(Math.min(2, Math.max(0.5, speed)));
 
     const format = config.format || cache.format || 'mp3';
     dom.formatSelect.value = format === 'wav' ? 'wav' : 'mp3';
@@ -405,60 +412,86 @@
     audioErrorShown = false;
   }
 
-  /** 生成完成后的自动播放：等待音频可播放再触发，失败静默回退到系统播放器 */
-  function autoPlayResult(filePath) {
-    const audio = dom.audioPlayer;
-    let settled = false;
+  /**
+   * 从文件路径推断音频格式（用于历史音频回填结果区显示）
+   */
+  function formatFromPath(filePath) {
+    const ext = String(filePath || '').toLowerCase().split('.').pop();
+    return ext === 'wav' ? 'wav' : 'mp3';
+  }
 
-    function fallback() {
-      if (settled) return;
-      settled = true;
-      // 内嵌播放不可用则交给系统播放器，但不打扰用户（不弹 toast）
-      api.playAudio(filePath).catch(function () {});
-    }
+  /**
+   * 内嵌播放器通用播放：等待音频就绪后播放，成功返回 true，失败返回 false。
+   * 所有播放场景（手动、自动、历史）共用，保证体验一致——不弹系统播放器。
+   * @param {number} timeoutMs 等待音频就绪的超时
+   */
+  function playEmbedded(timeoutMs) {
+    return new Promise(function (resolve) {
+      const audio = dom.audioPlayer;
+      let settled = false;
 
-    function tryPlay() {
-      if (settled) return;
-      try {
-        const promise = audio.play();
-        if (promise && typeof promise.then === 'function') {
-          promise.then(function () { settled = true; }).catch(fallback);
-        } else {
-          settled = true;
-        }
-      } catch (e) {
-        fallback();
+      function done(ok) {
+        if (settled) return;
+        settled = true;
+        resolve(ok);
       }
-    }
 
-    if (audio.readyState >= 2) {
-      tryPlay();
-    } else {
-      audio.addEventListener('canplay', tryPlay, { once: true });
-      // 2 秒兜底：音频加载不出来时快速改用系统播放器，避免长时间无反应
-      window.setTimeout(fallback, 2000);
+      function tryPlay() {
+        if (settled) return;
+        try {
+          audio.currentTime = 0;
+          const promise = audio.play();
+          if (promise && typeof promise.then === 'function') {
+            promise.then(function () { done(true); }).catch(function () { done(false); });
+          } else {
+            done(true);
+          }
+        } catch (e) {
+          done(false);
+        }
+      }
+
+      if (audio.readyState >= 2) {
+        tryPlay();
+      } else {
+        audio.addEventListener('canplay', tryPlay, { once: true });
+        audio.addEventListener('error', function () { done(false); }, { once: true });
+        window.setTimeout(function () { done(false); }, timeoutMs || 2000);
+      }
+    });
+  }
+
+  /** 生成完成后的自动播放：内嵌播放，失败静默回退到系统播放器 */
+  async function autoPlayResult(filePath) {
+    const ok = await playEmbedded(2000);
+    if (!ok) {
+      // 内嵌播放不可用则交给系统播放器，但不打扰用户（不弹 toast）
+      try { await api.playAudio(filePath); } catch (e) { /* 静默 */ }
     }
   }
 
-  /** 播放：优先内嵌播放器（流畅无弹窗），失败时回退到系统默认播放器 */
+  /**
+   * 播放音频：优先且默认使用内嵌播放器（与新生成音频体验一致）。
+   * 无论是本次生成还是历史音频，都先把 <audio> 指向目标文件并回填结果区，
+   * 只有内嵌播放器彻底不可用（格式不支持/文件缺失）时才回退系统播放器。
+   */
   async function playAudio(filePath) {
     if (!filePath) {
       showToast('没有可播放的音频', 'warning');
       return;
     }
-    const audio = dom.audioPlayer;
-    if (filePath === currentFilePath && audio.src) {
-      try {
-        audio.currentTime = 0;
-        const promise = audio.play();
-        if (promise && typeof promise.catch === 'function') {
-          await promise;
-        }
-        return;
-      } catch (innerErr) {
-        // 内嵌播放失败（如格式不支持），回退到系统播放器
-      }
+
+    const src = toFileUrl(filePath);
+    if (filePath !== currentFilePath || dom.audioPlayer.src !== src) {
+      // 历史音频：切换到内嵌播放器并回填结果区，行为与刚生成的音频一致
+      currentFilePath = filePath;
+      showResult(filePath, formatFromPath(filePath));
     }
+
+    const ok = await playEmbedded(2000);
+    if (ok) return;
+
+    // 内嵌播放失败才回退系统播放器
     try {
       const result = await api.playAudio(filePath);
       if (!result || !result.success) {
@@ -775,6 +808,13 @@
     dom.speedRange.addEventListener('input', function () {
       updateSpeedLabel();
       writeUiCache({ speed: Number(dom.speedRange.value) });
+    });
+    // 松开滑块时持久化到配置文件，确保重启后记住语速（input 只写 localStorage，change 写盘）
+    dom.speedRange.addEventListener('change', function () {
+      const next = collectConfigFromForm();
+      api.saveConfig(next).then(function (result) {
+        if (result && result.success) config = next;
+      }).catch(function () { /* 写盘失败不影响本次使用，localStorage 仍保留 */ });
     });
     dom.modelSelect.addEventListener('change', function () {
       writeUiCache({ model: dom.modelSelect.value });

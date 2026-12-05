@@ -78,6 +78,9 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe --no-sandb
 
 # UX 功能测试（自动播放、音色名称显示、另存为）
 env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe --no-sandbox test/ux-features-test.js
+
+# 播放与语速测试（历史音频内嵌播放、语速记忆）
+env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe --no-sandbox test/playback-speed-test.js
 ```
 
 > 💡 如果你的环境没有设置 `ELECTRON_RUN_AS_NODE=1`，可以直接用 `npx electron test/smoke-test.js`。
@@ -135,7 +138,8 @@ tts-desktop/
 │   ├── store-test.js        # 配置存储测试
 │   ├── api-error-test.js    # API 错误处理测试
 │   ├── clone-test.js        # 音色克隆测试（mock）
-│   └── ux-features-test.js  # 自动播放/音色名称/另存为测试
+│   ├── ux-features-test.js  # 自动播放/音色名称/另存为测试
+│   └── playback-speed-test.js # 历史内嵌播放/语速记忆测试
 └── README.md
 ```
 
