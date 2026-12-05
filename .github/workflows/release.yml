@@ -35,7 +35,9 @@ jobs:
         run: node test/clone-test.js
 
       - name: 打包 Windows 安装包
-        run: npm run dist:win
+        # --publish never：禁止 electron-builder 自己发布到 GitHub（tag 环境下它会尝试，
+        # 但没有 GH_TOKEN 会失败）。发布统一交给后面的 softprops/action-gh-release。
+        run: npm run dist:win -- --publish never
 
       - name: 校验产物
         shell: pwsh
