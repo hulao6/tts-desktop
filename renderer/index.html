@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fish TTS 桌面客户端</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- ============ 顶部标题栏 ============ -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2.5 12s3.6-6 9.5-6 9.5 6 9.5 6-3.6 6-9.5 6-9.5-6-9.5-6z" />
+            <circle cx="9" cy="12" r="1.2" fill="currentColor" stroke="none" />
+            <path d="M21.5 12l2.5-3v6z" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Fish TTS 桌面客户端</h1>
+          <p>基于 Fish Audio 的文字转语音工具</p>
+        </div>
+      </div>
+      <button id="settingsBtn" class="icon-btn" type="button" title="设置" aria-label="设置">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      </button>
+    </header>
+
+    <!-- ============ 主内容 ============ -->
+    <main class="main">
+      <div class="workspace">
+        <!-- 左侧：文本与参数配置 -->
+        <section class="panel panel-input">
+          <h2 class="panel-title">文本与参数</h2>
+
+          <div class="form-group">
+            <div class="label-row">
+              <label for="textInput">要转换的文本</label>
+              <span class="char-count" id="charCount">0 字</span>
+            </div>
+            <div class="textarea-wrap">
+              <textarea id="textInput" placeholder="在这里输入想要转换为语音的文字……" spellcheck="false"></textarea>
+              <button id="clearTextBtn" class="clear-btn" type="button" title="清空文本">清空</button>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="modelSelect">语音模型</label>
+              <select id="modelSelect">
+                <option value="">加载中…</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <div class="label-row">
+                <label for="voiceSelect">音色</label>
+                <button id="openCloneBtn" class="link-btn" type="button" title="用参考音频克隆专属音色">＋ 克隆音色</button>
+              </div>
+              <select id="voiceSelect">
+                <option value="">默认音色</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <div class="label-row">
+              <label for="speedRange">语速</label>
+              <span class="speed-value" id="speedValue">1.0×</span>
+            </div>
+            <input id="speedRange" class="range-input" type="range" min="0.5" max="2" step="0.1" value="1" />
+            <div class="range-scale"><span>0.5×</span><span>2.0×</span></div>
+          </div>
+
+          <div class="form-group">
+            <label for="formatSelect">音频格式</label>
+            <select id="formatSelect">
+              <option value="mp3">MP3</option>
+              <option value="wav">WAV</option>
+            </select>
+          </div>
+        </section>
+
+        <!-- 右侧：生成与播放 -->
+        <section class="panel panel-output">
+          <h2 class="panel-title">生成结果</h2>
+
+          <button id="generateBtn" class="primary-btn" type="button">
+            <span class="spinner" aria-hidden="true"></span>
+            <span class="btn-text">生成语音</span>
+          </button>
+
+          <div id="statusText" class="status-text">准备就绪</div>
+
+          <div id="resultArea" class="result-area" hidden>
+            <div class="audio-card">
+              <div class="audio-card-head">
+                <span class="audio-card-title">本次生成的音频</span>
+                <span class="audio-card-badge" id="resultFormat">MP3</span>
+              </div>
+              <audio id="audioPlayer" controls preload="metadata"></audio>
+              <p class="file-path" id="resultPath" title=""></p>
+              <div class="result-actions">
+                <button id="playBtn" class="secondary-btn" type="button">
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+                  播放
+                </button>
+                <button id="saveAsBtn" class="secondary-btn" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3v12m0 0l-4-4m4 4l4-4" />
+                    <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                  </svg>
+                  另存为
+                </button>
+                <button id="openFolderBtn" class="secondary-btn" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                  </svg>
+                  打开文件夹
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div id="emptyResult" class="empty-result">
+            <div class="empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 18V5l12-2v13" />
+                <circle cx="6" cy="18" r="3" />
+                <circle cx="18" cy="16" r="3" />
+              </svg>
+            </div>
+            <p>生成后在这里试听和打开文件</p>
+          </div>
+        </section>
+      </div>
+
+      <!-- 历史记录 -->
+      <section class="panel panel-history">
+        <div class="panel-header">
+          <h2 class="panel-title">历史记录</h2>
+          <button id="clearHistoryBtn" class="text-btn danger" type="button">清空历史</button>
+        </div>
+        <ul id="historyList" class="history-list"></ul>
+        <p id="historyEmpty" class="empty-hint">暂无历史记录，生成语音后会自动保存在这里。</p>
+      </section>
+    </main>
+  </div>
+
+  <!-- ============ 音色克隆模态框 ============ -->
+  <div id="cloneOverlay" class="overlay" hidden>
+    <div class="overlay-backdrop" data-close-clone></div>
+    <div class="modal clone-modal" role="dialog" aria-modal="true" aria-labelledby="cloneTitle">
+      <div class="drawer-head">
+        <h2 id="cloneTitle">克隆音色</h2>
+        <button id="closeCloneBtn" class="icon-btn small" type="button" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <p class="clone-tip">上传一段干净的单人语音（建议 10~30 秒），Fish Audio 会生成一个可复用的专属音色。</p>
+
+        <div class="form-group">
+          <label>参考音频</label>
+          <button id="chooseAudioBtn" class="secondary-btn choose-audio-btn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 18V5l12-2v13" />
+              <circle cx="6" cy="18" r="3" />
+              <circle cx="18" cy="16" r="3" />
+            </svg>
+            选择音频文件
+          </button>
+          <ul id="selectedAudioList" class="selected-audio-list">
+            <li class="audio-empty">尚未选择文件</li>
+          </ul>
+          <p class="hint">支持 wav / mp3 / m4a 等，最多 20 个文件； mono 单声道、无背景音乐效果最佳。</p>
+        </div>
+
+        <div class="form-group">
+          <label for="cloneNameInput">音色名称 <span class="required">*</span></label>
+          <input id="cloneNameInput" type="text" placeholder="例如：我的旁白音色" maxlength="60" />
+        </div>
+
+        <div class="form-group">
+          <label for="cloneDescInput">描述（可选）</label>
+          <input id="cloneDescInput" type="text" placeholder="例如：中文男声，沉稳清晰" maxlength="200" />
+        </div>
+
+        <div class="form-group">
+          <label for="cloneTextsInput">逐字稿（可选，每行对应一个音频文件）</label>
+          <textarea id="cloneTextsInput" class="small-textarea" placeholder="留空则服务端自动识别音频内容；填写准确逐字稿可提升相似度" spellcheck="false"></textarea>
+        </div>
+
+        <div id="cloneStatus" class="status-text" hidden></div>
+      </div>
+
+      <div class="drawer-footer">
+        <button id="cancelCloneBtn" class="secondary-btn" type="button">取消</button>
+        <button id="startCloneBtn" class="primary-btn small" type="button">
+          <span class="spinner" aria-hidden="true"></span>
+          <span class="btn-text">开始克隆</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 设置抽屉 ============ -->
+  <div id="settingsOverlay" class="overlay" hidden>
+    <div class="overlay-backdrop" data-close-settings></div>
+    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="drawer-head">
+        <h2 id="settingsTitle">设置</h2>
+        <button id="closeSettingsBtn" class="icon-btn small" type="button" aria-label="关闭设置">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="drawer-body">
+        <div class="form-group">
+          <label for="apiKeyInput">API Key</label>
+          <div class="input-with-action">
+            <input id="apiKeyInput" type="password" placeholder="请输入 Fish Audio API Key" autocomplete="off" spellcheck="false" />
+            <button id="toggleApiKeyBtn" class="input-action" type="button" title="显示 / 隐藏 API Key" aria-label="显示或隐藏 API Key">
+              <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <svg class="eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" hidden>
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                <path d="M1 1l22 22" />
+              </svg>
+            </button>
+          </div>
+          <p class="hint">前往 <strong>fish.audio</strong> 注册账号并获取 API Key。</p>
+        </div>
+
+        <div class="form-group">
+          <label for="saveDirInput">输出目录</label>
+          <div class="dir-input-row">
+            <input id="saveDirInput" type="text" placeholder="留空则使用默认目录（文档/Fish-TTS-Output）" spellcheck="false" />
+            <button id="chooseSaveDirBtn" class="secondary-btn small" type="button">选择…</button>
+          </div>
+          <button id="openSaveDirBtn" class="text-btn" type="button">打开当前输出文件夹</button>
+        </div>
+
+        <div class="form-group">
+          <label class="checkbox-row" for="autoPlayCheck">
+            <input id="autoPlayCheck" type="checkbox" />
+            <span>生成完成后自动播放</span>
+          </label>
+          <p class="hint">开启后，每次语音合成成功会自动播放结果。</p>
+        </div>
+
+        <div class="form-group">
+          <div class="label-row">
+            <label>我的音色（克隆生成）</label>
+            <button id="refreshMyVoicesBtn" class="link-btn" type="button">刷新</button>
+          </div>
+          <ul id="myVoiceList" class="my-voice-list">
+            <li class="my-voice-empty">加载中…</li>
+          </ul>
+          <p class="hint">克隆的音色会显示在左侧「音色」下拉框中，可直接选用。</p>
+        </div>
+      </div>
+
+      <div class="drawer-footer">
+        <button id="cancelSettingsBtn" class="secondary-btn" type="button">取消</button>
+        <button id="saveSettingsBtn" class="primary-btn small" type="button">保存设置</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ============ 消息提示 ============ -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
