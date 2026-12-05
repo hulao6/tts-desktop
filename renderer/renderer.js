@@ -519,7 +519,9 @@
     try {
       const result = await api.saveAudioAs(currentFilePath);
       if (!result || result.canceled) return;
-      if (!result.success) {
+      // 成功以 filePath 为准；兼容旧版仅返回 filePath 的 handler，
+      // 避免把成功结果误判为失败（历史 bug：缺 success 字段却报"另存失败"）
+      if (result.success === false || !result.filePath) {
         throw new Error(result.error || '另存失败');
       }
       showToast('已保存到：' + result.filePath, 'success');

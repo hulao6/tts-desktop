@@ -176,7 +176,7 @@ function registerIpcHandlers({ store, fishService, getWindow }) {
       }
       // 用户可能改了扩展名，按实际输入路径保存
       fs.copyFileSync(filePath, result.filePath);
-      return { canceled: false, filePath: result.filePath };
+      return { canceled: false, success: true, filePath: result.filePath };
     } catch (err) {
       return { success: false, error: err.message || String(err) };
     }

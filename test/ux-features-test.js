@@ -38,11 +38,14 @@ app.whenReady().then(async () => {
   ipcMain.handle('get-history', m([]));
   ipcMain.handle('synthesize', m({ success: true, filePath: srcAudio }));
   ipcMain.handle('play-audio', () => { playAudioCalled = true; return { success: true }; });
+  let saveAsMode = 'success';
   ipcMain.handle('save-audio-as', (_e, filePath) => {
     saveAsCalled = true;
+    if (saveAsMode === 'failure') return { success: false, error: '磁盘写入失败' };
     const dest = path.join(tmpDir, 'saved-copy.mp3');
     fs.copyFileSync(filePath, dest);
-    return { canceled: false, filePath: dest, success: true };
+    // 故意不返回 success 字段，覆盖历史 bug：成功却被误报"另存失败"
+    return { canceled: false, filePath: dest };
   });
 
   const win = new BrowserWindow({
@@ -110,6 +113,16 @@ app.whenReady().then(async () => {
   check('另存为触发 IPC 调用', saveAsCalled === true);
   const copied = fs.existsSync(path.join(tmpDir, 'saved-copy.mp3'));
   check('音频文件被复制到目标位置', copied);
+  const saveAsToasts = await win.webContents.executeJavaScript(`
+    Array.from(document.querySelectorAll('#toastContainer .toast'))
+      .map(function (t) { return t.className + '|' + t.textContent; })
+  `);
+  check('另存为成功时提示成功而非失败',
+    saveAsToasts.some(t => t.includes('success') && t.includes('已保存到')),
+    JSON.stringify(saveAsToasts));
+  check('另存为成功时无失败提示',
+    !saveAsToasts.some(t => t.includes('另存为失败')),
+    JSON.stringify(saveAsToasts));
 
   // === 4. 自动播放实际触发（autoPlay 已勾选，假音频内嵌播放会失败并回退到系统播放器） ===
   check('生成后自动播放被触发', playAudioCalled === true);
