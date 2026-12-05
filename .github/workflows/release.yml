@@ -39,14 +39,22 @@ jobs:
         # 但没有 GH_TOKEN 会失败）。发布统一交给后面的 softprops/action-gh-release。
         run: npm run dist:win -- --publish never
 
-      - name: 校验产物
+      - name: 校验并规范化产物名
         shell: pwsh
         run: |
           $files = Get-ChildItem dist/*.exe
           if ($files.Count -lt 2) { throw "产物数量不足，期望 2 个 exe，实际 $($files.Count) 个" }
           foreach ($f in $files) {
             if ($f.Length -lt 1MB) { throw "产物异常过小: $($f.Name)" }
-            Write-Host "OK $($f.Name) ($([math]::Round($f.Length / 1MB, 1)) MB)"
+            $target = $f
+            # 空格会被 GitHub 转成点号，统一改成短横线更美观
+            if ($f.Name -match ' ') {
+              $newName = $f.Name.Replace(' ', '-')
+              Rename-Item -Path $f.FullName -NewName $newName
+              $target = Get-Item (Join-Path $f.DirectoryName $newName)
+              Write-Host "RENAMED $($f.Name) -> $newName"
+            }
+            Write-Host "OK $($target.Name) ($([math]::Round($target.Length / 1MB, 1)) MB)"
           }
 
       - name: 上传为构建产物（手动运行时保留，便于下载验证）
