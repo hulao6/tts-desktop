@@ -1,22 +1,38 @@
 /**
  * IPC 处理器注册模块
  * 由主进程调用，抽成独立模块以便测试脚本复用真实处理逻辑
+ * 同时兼容旧签名（fishService）与新签名（platformService 多平台路由）
  */
 
 const fs = require('fs');
 const path = require('path');
 const { ipcMain, shell, dialog } = require('electron');
+const { PLATFORMS } = require('./platform-service');
 
 /**
  * @param {Object} ctx
  * @param {ConfigStore} ctx.store 配置存储实例
- * @param {FishService} ctx.fishService API 服务实例
+ * @param {PlatformService} [ctx.platformService] 多平台路由（新）
+ * @param {FishService} [ctx.fishService] 旧版单平台服务（兼容测试）
  * @param {Function} ctx.getWindow 获取当前窗口的函数
  */
-function registerIpcHandlers({ store, fishService, getWindow }) {
-  ipcMain.handle('get-config', () => {
-    return store.getConfig();
-  });
+function registerIpcHandlers({ store, platformService, fishService, getWindow }) {
+  // 兼容旧调用：没有 platformService 时，用 fishService 包一层极简适配器
+  const svc = platformService || (fishService ? {
+    synthesize: (p) => fishService.synthesize(p),
+    getModels: () => fishService.getModels(),
+    getVoices: () => fishService.getVoices(),
+    getMyVoices: () => fishService.getMyVoices(),
+    cloneVoice: (p) => fishService.cloneVoice(p),
+    deleteVoice: (id) => fishService.deleteVoice(id),
+    getQuota: async () => {
+      try { return { ...(await fishService.getAccount()), alias: '' }; }
+      catch (err) { return { error: err.message }; }
+    },
+    getPlatform: () => 'fish'
+  } : null);
+
+  ipcMain.handle('get-config', () => store.getConfig());
 
   ipcMain.handle('save-config', async (_event, config) => {
     const result = store.saveConfig(config);
@@ -26,19 +42,14 @@ function registerIpcHandlers({ store, fishService, getWindow }) {
     return result;
   });
 
-  ipcMain.handle('get-models', async () => {
-    return await fishService.getModels();
-  });
+  ipcMain.handle('get-models', async () => await svc.getModels());
 
-  ipcMain.handle('get-voices', async () => {
-    return await fishService.getVoices();
-  });
+  ipcMain.handle('get-voices', async () => await svc.getVoices());
 
   /** 获取「我的」音色（克隆生成的） */
   ipcMain.handle('get-my-voices', async () => {
     try {
-      fishService.setApiKey(store.getConfig().apiKey);
-      return { success: true, voices: await fishService.getMyVoices() };
+      return { success: true, voices: await svc.getMyVoices() };
     } catch (err) {
       return { success: false, error: err.message, voices: [] };
     }
@@ -67,16 +78,15 @@ function registerIpcHandlers({ store, fishService, getWindow }) {
   /** 克隆音色：上传参考音频创建持久化音色 */
   ipcMain.handle('clone-voice', async (_event, params) => {
     try {
-      fishService.setApiKey(store.getConfig().apiKey);
-      const result = await fishService.cloneVoice(params);
+      const result = await svc.cloneVoice(params);
 
-      // fast 模式下通常创建后即可用；这里做一次轻量确认，但不因超时而失败
+      // 轻量确认音色状态，失败不影响克隆结果本身
       let state = result.state;
-      try {
-        const voice = await fishService.getVoice(result.id);
-        state = voice.state || state;
-      } catch {
-        // 查询失败不影响克隆结果本身，UI 会在「我的音色」中展示
+      if (platformService && platformService.getPlatform() === 'fish' && result.id) {
+        try {
+          const voice = await platformService._service().getVoice(result.id);
+          state = voice.state || state;
+        } catch { /* 忽略 */ }
       }
 
       return { success: true, voice: { ...result, state } };
@@ -88,8 +98,7 @@ function registerIpcHandlers({ store, fishService, getWindow }) {
   /** 删除音色 */
   ipcMain.handle('delete-voice', async (_event, voiceId) => {
     try {
-      fishService.setApiKey(store.getConfig().apiKey);
-      await fishService.deleteVoice(voiceId);
+      await svc.deleteVoice(voiceId);
       return { success: true };
     } catch (err) {
       return { success: false, error: err.message || String(err) };
@@ -98,8 +107,7 @@ function registerIpcHandlers({ store, fishService, getWindow }) {
 
   ipcMain.handle('synthesize', async (_event, params) => {
     try {
-      fishService.setApiKey(store.getConfig().apiKey);
-      const audioBuffer = await fishService.synthesize(params);
+      const audioBuffer = await svc.synthesize(params);
 
       const config = store.getConfig();
       const saveDir = store.ensureSaveDir(config.saveDir);
@@ -123,6 +131,7 @@ function registerIpcHandlers({ store, fishService, getWindow }) {
         filePath,
         time: new Date().toISOString(),
         model: params.model || config.model,
+        platform: config.platform,
         format,
         size: audioBuffer.length
       });
@@ -174,7 +183,6 @@ function registerIpcHandlers({ store, fishService, getWindow }) {
       if (result.canceled || !result.filePath) {
         return { canceled: true };
       }
-      // 用户可能改了扩展名，按实际输入路径保存
       fs.copyFileSync(filePath, result.filePath);
       return { canceled: false, success: true, filePath: result.filePath };
     } catch (err) {
@@ -193,21 +201,84 @@ function registerIpcHandlers({ store, fishService, getWindow }) {
     return { canceled: false, path: result.filePaths[0] };
   });
 
-  ipcMain.handle('get-history', () => {
-    return store.getHistory();
-  });
+  ipcMain.handle('get-history', () => store.getHistory());
 
-  ipcMain.handle('clear-history', () => {
-    return store.clearHistory();
-  });
+  ipcMain.handle('clear-history', () => store.clearHistory());
 
+  /** 校验 Key（旧通道：校验当前平台当前 Key） */
   ipcMain.handle('validate-api-key', async () => {
     try {
-      fishService.setApiKey(store.getConfig().apiKey);
-      const account = await fishService.getAccount();
+      const account = await svc.getQuota();
+      if (account.error) throw new Error(account.error);
       return { success: true, account };
     } catch (err) {
       return { success: false, error: err.message };
+    }
+  });
+
+  // ============ 多平台 / 多 Key 新增通道 ============
+
+  /** 平台清单与当前平台 */
+  ipcMain.handle('get-platforms', () => ({
+    platforms: PLATFORMS,
+    current: store.getConfig().platform
+  }));
+
+  /** 切换平台（同步切换模型/音色到该平台上次选择） */
+  ipcMain.handle('switch-platform', (_event, platform) => {
+    const result = store.setPlatform(platform);
+    if (result.success) {
+      const config = store.getConfig();
+      return { success: true, config };
+    }
+    return result;
+  });
+
+  /** 批量查询某平台所有启用 Key 的额度 */
+  ipcMain.handle('get-all-quotas', async (_event, platform) => {
+    const config = store.getConfig();
+    const p = platform || config.platform;
+    const acc = config.accounts[p];
+    if (!acc || !platformService) return [];
+    const results = [];
+    for (const k of acc.keys.filter((x) => x.enabled && x.key)) {
+      try {
+        const service = platformService.serviceFor(p, k.key);
+        const data = await service.getAccount();
+        results.push({ id: k.id, alias: k.alias, ...data });
+      } catch (err) {
+        results.push({ id: k.id, alias: k.alias, error: err.message || String(err) });
+      }
+    }
+    return results;
+  });
+
+  /** 查询当前 Key 额度并缓存 */
+  ipcMain.handle('get-quota', async () => {
+    const result = await svc.getQuota();
+    if (!result.error && platformService) {
+      store.setQuota(platformService.getPlatform(), result);
+    }
+    return result;
+  });
+
+  ipcMain.handle('add-api-key', (_event, params) => store.addKey(params || {}));
+  ipcMain.handle('update-api-key', (_event, params) => store.updateKey(params || {}));
+  ipcMain.handle('remove-api-key', (_event, params) => store.removeKey(params || {}));
+  ipcMain.handle('set-active-key', (_event, params) => store.setActiveKey(params || {}));
+
+  /** 测试指定 Key 的连通性与额度（不切换当前 Key） */
+  ipcMain.handle('test-api-key', async (_event, { platform, key } = {}) => {
+    if (!key || !key.trim()) return { success: false, error: 'API Key 不能为空' };
+    try {
+      const service = platformService
+        ? platformService.serviceFor(platform, key.trim())
+        : (fishService ? (fishService.setApiKey(key.trim()), fishService) : null);
+      if (!service) throw new Error('服务未初始化');
+      const account = await service.getAccount();
+      return { success: true, account };
+    } catch (err) {
+      return { success: false, error: err.message || String(err) };
     }
   });
 }

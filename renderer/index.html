@@ -20,7 +20,7 @@
         </div>
         <div class="brand-text">
           <h1>Fish TTS 桌面客户端</h1>
-          <p>基于 Fish Audio 的文字转语音工具</p>
+          <p>支持 Fish Audio / ElevenLabs 双平台的文字转语音工具</p>
         </div>
       </div>
       <button id="settingsBtn" class="icon-btn" type="button" title="设置" aria-label="设置">
@@ -225,11 +225,48 @@
       </div>
 
       <div class="drawer-body">
+        <!-- 平台切换 -->
         <div class="form-group">
-          <label for="apiKeyInput">API Key</label>
-          <div class="input-with-action">
-            <input id="apiKeyInput" type="password" placeholder="请输入 Fish Audio API Key" autocomplete="off" spellcheck="false" />
-            <button id="toggleApiKeyBtn" class="input-action" type="button" title="显示 / 隐藏 API Key" aria-label="显示或隐藏 API Key">
+          <label>TTS 平台</label>
+          <div id="platformTabs" class="platform-tabs" role="tablist">
+            <button class="platform-tab active" data-platform="fish" type="button" role="tab">
+              <span class="platform-name">Fish Audio</span>
+              <span class="platform-desc">免费额度 · 音色克隆</span>
+            </button>
+            <button class="platform-tab" data-platform="elevenlabs" type="button" role="tab">
+              <span class="platform-name">ElevenLabs</span>
+              <span class="platform-desc">高自然度 · 多语种</span>
+            </button>
+          </div>
+          <p class="hint">切换平台后，模型与音色会切到该平台上次的选择。</p>
+        </div>
+
+        <!-- 额度总览 -->
+        <div class="form-group">
+          <div class="label-row">
+            <label>额度（当前 Key）</label>
+            <button id="refreshQuotaBtn" class="link-btn" type="button">刷新</button>
+          </div>
+          <div id="quotaBox" class="quota-box">
+            <div class="quota-line"><span id="quotaText">点击刷新查看额度</span><span id="quotaPct"></span></div>
+            <div class="quota-bar"><div id="quotaFill" class="quota-fill"></div></div>
+            <p id="quotaHint" class="hint"></p>
+          </div>
+        </div>
+
+        <!-- API Key 管理 -->
+        <div class="form-group">
+          <div class="label-row">
+            <label id="keyListLabel">API Key 管理</label>
+            <button id="refreshKeysBtn" class="link-btn" type="button">刷新额度</button>
+          </div>
+          <ul id="apiKeyList" class="api-key-list">
+            <li class="key-empty">加载中…</li>
+          </ul>
+          <div class="add-key-row">
+            <input id="newKeyAlias" type="text" placeholder="备注名（如：主账号）" maxlength="30" spellcheck="false" />
+            <input id="apiKeyInput" type="password" placeholder="粘贴 API Key" autocomplete="off" spellcheck="false" />
+            <button id="toggleApiKeyBtn" class="input-action inline" type="button" title="显示 / 隐藏" aria-label="显示或隐藏 API Key">
               <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" />
                 <circle cx="12" cy="12" r="3" />
@@ -239,8 +276,9 @@
                 <path d="M1 1l22 22" />
               </svg>
             </button>
+            <button id="addKeyBtn" class="secondary-btn small" type="button">添加</button>
           </div>
-          <p class="hint">前往 <strong>fish.audio</strong> 注册账号并获取 API Key。</p>
+          <p id="keyHint" class="hint">前往 <strong>fish.audio</strong> 获取 API Key。可添加多个 Key，额度不足时手动切换。</p>
         </div>
 
         <div class="form-group">

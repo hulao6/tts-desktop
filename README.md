@@ -1,6 +1,6 @@
 # Fish TTS 桌面客户端
 
-基于 [Fish Audio API](https://fish.audio) 的跨平台语音合成桌面应用。输入文字，一键生成自然语音，支持音色选择、语速调节与历史记录。
+基于 Electron 的跨平台语音合成桌面应用，支持 **Fish Audio** 与 **ElevenLabs** 双平台切换、每平台多 API Key 管理与额度监控。输入文字，一键生成自然语音。
 
 ![Electron](https://img.shields.io/badge/Electron-30-478bf9?logo=electron)
 ![Node.js](https://img.shields.io/badge/Node.js-22-339933?logo=node.js)
@@ -8,7 +8,10 @@
 
 ## ✨ 功能特性
 
-- 🎙️ **文字转语音**：基于 Fish Audio TTS API，支持中文、英文等多语言
+- 🔀 **双平台切换**：Fish Audio / ElevenLabs 一键切换，各自独立保存模型、音色与 Key
+- 🔑 **多 API Key 管理**：每个平台可添加多个 Key，备注命名、启用/停用、一键设为当前；额度不足时快速切换
+- 📊 **额度管理**：实时查询当前 Key 额度（进度条展示），批量查看该平台所有 Key 的剩余额度
+- 🎙️ **文字转语音**：支持中文、英文等多语言；ElevenLabs 语速自动映射到官方 0.7~1.2 范围
 - 🎭 **音色克隆**：上传参考音频，一键克隆专属音色并永久复用（支持多次采样、逐字稿、音色管理）
 - 🎭 **音色选择**：内置音色、公共音色库与「我的音色」（克隆生成）统一选择
 - ⚡ **模型切换**：支持免费模型 `s3-pro-free`（$0 余额可用）及 S3 Pro / Drama 3 等付费高质量模型
@@ -37,17 +40,24 @@
 
 ![设置与音色管理](assets/screenshots/03-设置与音色管理.png)
 
+### 双平台与多 Key 管理
+
+切换 Fish Audio / ElevenLabs，管理多个 API Key 与额度：
+
+![双平台与多Key管理](assets/screenshots/04-双平台与多Key管理.png)
+
 </details>
 
 ## 🚀 快速开始
 
 ### 1. 获取 API Key
 
-1. 访问 [fish.audio](https://fish.audio) 注册账号
-2. 登录后打开 **Get Started** 页面
-3. 点击 **Get your API key**，一键生成并复制（仅显示一次，请妥善保存）
+任选一个或多个平台注册并获取 Key：
 
-> 💡 新账号有免费额度，可直接使用 `s3-pro-free` 模型，无需充值。
+- **Fish Audio**：访问 [fish.audio](https://fish.audio) → Get Started → Get your API key。新账号有免费额度，可直接用 `s3-pro-free` 模型
+- **ElevenLabs**：访问 [elevenlabs.io](https://elevenlabs.io) → 头像菜单 → API Keys 创建
+
+> 💡 每个平台可添加多个 Key，在设置里备注命名（如「主账号」「备用」），额度不足时一键切换。
 
 ### 2. 安装与运行
 
@@ -59,7 +69,7 @@ npm install
 npm start
 ```
 
-首次启动时，点击右上角 **设置** 按钮，填入 API Key 即可开始使用。
+首次启动时，点击右上角 **设置** 按钮：① 选择平台（Fish Audio / ElevenLabs）→ ② 粘贴该平台的 API Key 并添加 → ③ 保存设置即可使用。可随时在设置里切换平台或增删 Key。
 
 ### 3. 运行测试
 
@@ -81,6 +91,12 @@ env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe --no-sandb
 
 # 播放与语速测试（历史音频内嵌播放、语速记忆）
 env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe --no-sandbox test/playback-speed-test.js
+
+# 多平台服务测试（ElevenLabs 请求/语速映射/额度，mock fetch）
+node test/multi-platform-test.js
+
+# 多 Key 存储测试（双平台 CRUD/加密/切换/迁移）
+env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe --no-sandbox test/multi-key-store-test.js
 ```
 
 > 💡 如果你的环境没有设置 `ELECTRON_RUN_AS_NODE=1`，可以直接用 `npx electron test/smoke-test.js`。
@@ -99,7 +115,7 @@ npm run dist:portable
 
 ## 📖 使用说明
 
-1. **配置**：首次使用点击右上角 ⚙️，填入 Fish Audio API Key，选择输出目录
+1. **配置**：首次使用点击右上角 ⚙️，选择平台并添加该平台的 API Key，选择输出目录
 2. **输入文本**：在主输入框中输入想要合成的文字（支持多行）
 3. **选择参数**：选择模型、音色（可留空使用默认）、调整语速、选择音频格式
 4. **自动播放（可选）**：在设置中勾选「生成完成后自动播放」，生成后会自动试听（默认关闭）
@@ -124,8 +140,10 @@ tts-desktop/
 ├── main.js                  # Electron 主进程（窗口管理、IPC、文件操作）
 ├── preload.js               # 预加载脚本（安全暴露 API）
 ├── src/
-│   ├── fish-service.js      # Fish Audio API 封装（TTS/模型/音色）
-│   ├── config-store.js      # 配置与历史存储（API Key 加密）
+│   ├── fish-service.js      # Fish Audio API 封装（TTS/模型/音色/克隆）
+│   ├── elevenlabs-service.js # ElevenLabs API 封装（TTS/模型/音色/额度）
+│   ├── platform-service.js  # 双平台路由（按当前平台+Key 分发）
+│   ├── config-store.js      # 配置与多 Key 存储（加密/迁移/额度缓存）
 │   └── ipc-handlers.js      # IPC 处理器（主进程与测试共用）
 ├── renderer/
 │   ├── index.html           # 主界面
@@ -139,7 +157,9 @@ tts-desktop/
 │   ├── api-error-test.js    # API 错误处理测试
 │   ├── clone-test.js        # 音色克隆测试（mock）
 │   ├── ux-features-test.js  # 自动播放/音色名称/另存为测试
-│   └── playback-speed-test.js # 历史内嵌播放/语速记忆测试
+│   ├── playback-speed-test.js # 历史内嵌播放/语速记忆测试
+│   ├── multi-platform-test.js # 多平台服务测试（mock fetch）
+│   └── multi-key-store-test.js # 多 Key 存储测试
 └── README.md
 ```
 
@@ -147,9 +167,10 @@ tts-desktop/
 
 | 问题 | 原因 | 解决 |
 |------|------|------|
-| 提示 401 | API Key 无效 | 到 fish.audio 重新生成并填入设置 |
-| 提示 402 | 余额不足 | 切换到免费模型 `s3-pro-free` |
-| 合成失败 | 网络不通 | 检查网络，确认能访问 api.fish.audio |
+| 提示 401 | API Key 无效 | 到对应平台重新生成 Key，在设置中替换或新增 |
+| 提示 402 / 429 | 额度不足或限流 | 在设置里切换到另一个 Key，或切换平台 |
+| 合成失败 | 网络不通 | 检查网络（Fish: api.fish.audio / ElevenLabs: api.elevenlabs.io） |
+| 语速没变化 | ElevenLabs v3/v4 不支持语速控制 | 换用 Flash v2.5 / Turbo v2.5 模型（官方限制 0.7~1.2） |
 | 没有声音 | 音频文件未生成 | 查看输出目录是否有 tts_*.mp3 文件 |
 
 ## 📄 License

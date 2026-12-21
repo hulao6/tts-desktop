@@ -8,11 +8,13 @@ const path = require('path');
 
 const { FishService } = require('./src/fish-service');
 const { ConfigStore } = require('./src/config-store');
+const { PlatformService } = require('./src/platform-service');
 const { registerIpcHandlers } = require('./src/ipc-handlers');
 
 let mainWindow = null;
 let store = null;
 let fishService = null;
+let platformService = null;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -48,11 +50,13 @@ app.whenReady().then(() => {
   const userDataPath = app.getPath('userData');
   store = new ConfigStore(userDataPath);
   const config = store.getConfig();
-  fishService = new FishService(config.apiKey);
+  fishService = new FishService(config.apiKey); // 兼容旧引用
+  platformService = new PlatformService(store);
 
-  // 注册所有 IPC 处理器
+  // 注册所有 IPC 处理器（多平台路由优先，fishService 保留兼容）
   registerIpcHandlers({
     store,
+    platformService,
     fishService,
     getWindow: () => mainWindow
   });

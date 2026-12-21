@@ -707,3 +707,118 @@ textarea {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #303746; border-radius: 9px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:hover { background: #414a5d; background-clip: padding-box; }
+
+/* ============================ 多平台 / 多 Key / 额度 ============================ */
+.platform-tabs {
+  display: flex;
+  gap: 8px;
+}
+.platform-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 11px 13px;
+  border: 1px solid var(--border, #2a303c);
+  border-radius: 10px;
+  background: var(--bg-input, #10141b);
+  color: var(--text-sub, #9aa3b2);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.platform-tab:hover { border-color: var(--border-light, #353d4b); }
+.platform-tab.active {
+  border-color: var(--accent, #5b8cff);
+  background: var(--accent-soft, rgba(91, 140, 255, 0.14));
+}
+.platform-name { font-size: 13px; font-weight: 600; color: var(--text-main, #e8ebf2); }
+.platform-tab.active .platform-name { color: var(--accent, #5b8cff); }
+.platform-desc { font-size: 11px; color: var(--text-dim, #6b7484); }
+
+.quota-box {
+  padding: 12px 14px;
+  border: 1px solid var(--border, #2a303c);
+  border-radius: 10px;
+  background: var(--bg-input, #10141b);
+}
+.quota-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-sub, #9aa3b2);
+}
+.quota-line #quotaPct { color: var(--text-main, #e8ebf2); font-weight: 600; }
+.quota-bar {
+  height: 6px;
+  margin-top: 9px;
+  border-radius: 6px;
+  background: var(--bg-hover, #262c38);
+  overflow: hidden;
+}
+.quota-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 6px;
+  background: var(--gradient, linear-gradient(135deg, #5b8cff, #8b6bff));
+  transition: width 0.25s ease;
+}
+.quota-fill.low { background: #f0a04b; }
+.quota-fill.empty { background: #e05a6a; }
+.quota-box .hint { margin-top: 8px; }
+
+.api-key-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.api-key-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border, #2a303c);
+  border-radius: 10px;
+  background: var(--bg-input, #10141b);
+  flex-wrap: wrap;
+}
+.api-key-list li.active { border-color: var(--accent, #5b8cff); background: var(--accent-soft, rgba(91, 140, 255, 0.10)); }
+.api-key-list li.key-empty { color: var(--text-dim, #6b7484); font-size: 12px; justify-content: center; }
+.key-main { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.key-alias { font-size: 13px; color: var(--text-main, #e8ebf2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.key-alias .badge-active {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--accent, #5b8cff);
+  border: 1px solid var(--accent, #5b8cff);
+}
+.key-mask { font-size: 11px; color: var(--text-dim, #6b7484); font-family: var(--font-mono, monospace); }
+.key-quota { font-size: 11px; color: var(--text-sub, #9aa3b2); flex-shrink: 0; }
+.key-quota.error { color: #e05a6a; }
+.key-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.key-btn {
+  padding: 4px 9px;
+  border: 1px solid var(--border-light, #353d4b);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-sub, #9aa3b2);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.key-btn:hover { border-color: var(--accent, #5b8cff); color: var(--accent, #5b8cff); }
+.key-btn.danger:hover { border-color: #e05a6a; color: #e05a6a; }
+.key-btn.is-active { color: var(--accent, #5b8cff); border-color: var(--accent, #5b8cff); cursor: default; }
+.key-toggle { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-dim); cursor: pointer; }
+.key-toggle input { accent-color: var(--accent, #5b8cff); cursor: pointer; }
+
+.add-key-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.add-key-row input[type="text"] { flex: 1 1 120px; min-width: 0; }
+.add-key-row input[type="password"], .add-key-row input[type="text"]#apiKeyInput { flex: 2 1 200px; min-width: 0; }
+.input-action.inline { position: static; flex: 0 0 auto; }
+@media (max-width: 560px) {
+  .add-key-row input[type="text"], .add-key-row input[type="password"] { flex: 1 1 100%; }
+}

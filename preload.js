@@ -22,6 +22,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getHistory: () => ipcRenderer.invoke('get-history'),
   clearHistory: () => ipcRenderer.invoke('clear-history'),
   validateApiKey: () => ipcRenderer.invoke('validate-api-key'),
+  // 多平台 / 多 Key / 额度
+  getPlatforms: () => ipcRenderer.invoke('get-platforms'),
+  switchPlatform: (platform) => ipcRenderer.invoke('switch-platform', platform),
+  getQuota: () => ipcRenderer.invoke('get-quota'),
+  getAllQuotas: (platform) => ipcRenderer.invoke('get-all-quotas', platform),
+  addApiKey: (params) => ipcRenderer.invoke('add-api-key', params),
+  updateApiKey: (params) => ipcRenderer.invoke('update-api-key', params),
+  removeApiKey: (params) => ipcRenderer.invoke('remove-api-key', params),
+  setActiveKey: (params) => ipcRenderer.invoke('set-active-key', params),
+  testApiKey: (params) => ipcRenderer.invoke('test-api-key', params),
   onHistoryUpdated: (callback) => {
     ipcRenderer.on('history-updated', () => callback());
   }

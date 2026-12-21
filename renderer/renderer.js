@@ -59,6 +59,19 @@
     startCloneBtn: $('startCloneBtn'),
     refreshMyVoicesBtn: $('refreshMyVoicesBtn'),
     myVoiceList: $('myVoiceList'),
+    // 多平台 / 多 Key / 额度
+    platformTabs: $('platformTabs'),
+    quotaText: $('quotaText'),
+    quotaPct: $('quotaPct'),
+    quotaFill: $('quotaFill'),
+    quotaHint: $('quotaHint'),
+    refreshQuotaBtn: $('refreshQuotaBtn'),
+    apiKeyList: $('apiKeyList'),
+    keyListLabel: $('keyListLabel'),
+    keyHint: $('keyHint'),
+    refreshKeysBtn: $('refreshKeysBtn'),
+    newKeyAlias: $('newKeyAlias'),
+    addKeyBtn: $('addKeyBtn'),
     toastContainer: $('toastContainer')
   };
 
@@ -166,6 +179,247 @@
     dom.generateBtn.querySelector('.btn-text').textContent = loading ? '生成中…' : '生成语音';
   }
 
+  // ---------- 多平台 / 多 Key / 额度 ----------
+  const PLATFORM_NAMES = { fish: 'Fish Audio', elevenlabs: 'ElevenLabs' };
+  let platformInfo = { platforms: [], current: 'fish' };
+
+  function currentPlatform() {
+    return config.platform === 'elevenlabs' ? 'elevenlabs' : 'fish';
+  }
+
+  /** 渲染平台 tab 选中态 */
+  function renderPlatformTabs() {
+    const p = currentPlatform();
+    Array.prototype.forEach.call(dom.platformTabs.querySelectorAll('.platform-tab'), function (btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-platform') === p);
+    });
+    dom.keyListLabel.textContent = PLATFORM_NAMES[p] + ' API Key 管理';
+    dom.keyHint.innerHTML = p === 'elevenlabs'
+      ? '前往 <strong>elevenlabs.io</strong> → API Keys 获取。可添加多个 Key，额度不足时手动切换。'
+      : '前往 <strong>fish.audio</strong> 获取 API Key。可添加多个 Key，额度不足时手动切换。';
+  }
+
+  /** 格式化额度数字 */
+  function fmtQuota(n) {
+    const v = Number(n) || 0;
+    if (v >= 1000000) return (v / 1000000).toFixed(1) + 'M';
+    if (v >= 1000) return (v / 1000).toFixed(1) + 'K';
+    return String(v);
+  }
+
+  /** 渲染额度总览 */
+  function renderQuota(quota) {
+    if (!quota) {
+      dom.quotaText.textContent = '点击刷新查看额度';
+      dom.quotaPct.textContent = '';
+      dom.quotaFill.style.width = '0%';
+      dom.quotaHint.textContent = '';
+      return;
+    }
+    if (quota.error) {
+      dom.quotaText.textContent = '额度查询失败';
+      dom.quotaPct.textContent = '';
+      dom.quotaFill.style.width = '0%';
+      dom.quotaHint.textContent = quota.error;
+      return;
+    }
+    const used = Number(quota.used) || 0;
+    const limit = Number(quota.limit) || 0;
+    const remaining = Number(quota.remaining) || 0;
+    const pct = limit > 0 ? Math.min(100, Math.round(used / limit * 100)) : 0;
+    dom.quotaText.textContent = quota.unit === 'characters'
+      ? '已用 ' + fmtQuota(used) + ' / ' + fmtQuota(limit) + ' 字符 · 剩余 ' + fmtQuota(remaining)
+      : '已用 ' + fmtQuota(used) + ' · 剩余 ' + fmtQuota(remaining);
+    dom.quotaPct.textContent = limit > 0 ? pct + '%' : '';
+    dom.quotaFill.style.width = pct + '%';
+    dom.quotaFill.className = 'quota-fill' + (pct >= 95 ? ' empty' : (pct >= 80 ? ' low' : ''));
+    dom.quotaHint.textContent = quota.alias ? '当前 Key：' + quota.alias : '';
+  }
+
+  /** 渲染 Key 列表 */
+  function renderKeyList(quotas) {
+    const p = currentPlatform();
+    const acc = (config.accounts && config.accounts[p]) || { keys: [], activeKeyId: '' };
+    const keys = Array.isArray(acc.keys) ? acc.keys : [];
+    const quotaMap = {};
+    (quotas || []).forEach(function (q) { quotaMap[q.id] = q; });
+
+    dom.apiKeyList.innerHTML = '';
+    if (!keys.length) {
+      const li = document.createElement('li');
+      li.className = 'key-empty';
+      li.textContent = '还没有 API Key，请在下方添加';
+      dom.apiKeyList.appendChild(li);
+      return;
+    }
+
+    keys.forEach(function (k) {
+      const isActive = k.id === acc.activeKeyId;
+      const li = document.createElement('li');
+      if (isActive && k.enabled) li.className = 'active';
+
+      const main = document.createElement('div');
+      main.className = 'key-main';
+      const alias = document.createElement('span');
+      alias.className = 'key-alias';
+      alias.textContent = k.alias || '未命名 Key';
+      if (isActive && k.enabled) {
+        const badge = document.createElement('span');
+        badge.className = 'badge-active';
+        badge.textContent = '当前';
+        alias.appendChild(badge);
+      }
+      const mask = document.createElement('span');
+      mask.className = 'key-mask';
+      const tail = String(k.key || '').slice(-6);
+      mask.textContent = k.hasKey === false ? '（未设置）' : (tail ? '····' + tail : '······');
+      main.appendChild(alias);
+      main.appendChild(mask);
+
+      const quotaEl = document.createElement('span');
+      quotaEl.className = 'key-quota';
+      const q = quotaMap[k.id];
+      if (q && q.error) {
+        quotaEl.textContent = '额度查询失败';
+        quotaEl.classList.add('error');
+      } else if (q && q.limit > 0) {
+        quotaEl.textContent = '剩余 ' + fmtQuota(q.remaining) + '/' + fmtQuota(q.limit);
+      } else if (q) {
+        quotaEl.textContent = '已用 ' + fmtQuota(q.used);
+      } else {
+        quotaEl.textContent = '额度未查询';
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'key-actions';
+      const activeBtn = document.createElement('button');
+      activeBtn.type = 'button';
+      activeBtn.className = 'key-btn' + (isActive && k.enabled ? ' is-active' : '');
+      activeBtn.textContent = isActive && k.enabled ? '使用中' : '设为当前';
+      activeBtn.disabled = (isActive && k.enabled) || k.enabled === false;
+      activeBtn.addEventListener('click', function () { setActiveKey(k.id); });
+
+      const toggleLbl = document.createElement('label');
+      toggleLbl.className = 'key-toggle';
+      const toggle = document.createElement('input');
+      toggle.type = 'checkbox';
+      toggle.checked = k.enabled !== false;
+      toggle.title = '启用 / 停用';
+      toggle.addEventListener('change', function () { toggleKey(k.id, toggle.checked); });
+      toggleLbl.appendChild(toggle);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'key-btn danger';
+      delBtn.textContent = '删除';
+      delBtn.addEventListener('click', function () { removeKey(k.id, k.alias); });
+
+      actions.appendChild(activeBtn);
+      actions.appendChild(toggleLbl);
+      actions.appendChild(delBtn);
+      li.appendChild(main);
+      li.appendChild(quotaEl);
+      li.appendChild(actions);
+      dom.apiKeyList.appendChild(li);
+    });
+  }
+
+  /** 刷新 Key 列表（含各自额度） */
+  async function refreshKeyList() {
+    if (!api.getAllQuotas) {
+      renderKeyList([]);
+      return;
+    }
+    const quotas = await safeCall(function () { return api.getAllQuotas(currentPlatform()); }, []);
+    renderKeyList(quotas);
+  }
+
+  /** 刷新当前 Key 额度 */
+  async function refreshQuota() {
+    if (!api.getQuota) return;
+    const quota = await safeCall(function () { return api.getQuota(); }, null);
+    renderQuota(quota);
+  }
+
+  /** 切换平台：调用主进程切换，然后重新加载模型/音色/额度/Key */
+  async function switchPlatform(platform) {
+    if (!api.switchPlatform || platform === currentPlatform()) return;
+    const result = await safeCall(function () { return api.switchPlatform(platform); }, null);
+    if (!result || !result.success) {
+      showToast('切换平台失败', 'error');
+      return;
+    }
+    config = result.config || config;
+    renderPlatformTabs();
+    await Promise.all([loadModels(), loadVoices(), loadMyVoices(), refreshQuota(), refreshKeyList()]);
+    showToast('已切换到 ' + PLATFORM_NAMES[platform], 'success');
+  }
+
+  /** 添加 Key */
+  async function addKey() {
+    const key = dom.apiKeyInput.value.trim();
+    const alias = dom.newKeyAlias.value.trim();
+    if (!key) {
+      showToast('请粘贴 API Key', 'warning');
+      return;
+    }
+    const result = await safeCall(function () {
+      return api.addApiKey({ platform: currentPlatform(), alias: alias, key: key });
+    }, null);
+    if (!result || !result.success) {
+      showToast('添加失败：' + ((result && result.error) || '未知错误'), 'error');
+      return;
+    }
+    dom.apiKeyInput.value = '';
+    dom.newKeyAlias.value = '';
+    config = await safeCall(function () { return api.getConfig(); }, config);
+    renderPlatformTabs();
+    await Promise.all([refreshQuota(), refreshKeyList()]);
+    showToast('API Key 已添加', 'success');
+  }
+
+  /** 设为当前 Key */
+  async function setActiveKey(id) {
+    const result = await safeCall(function () {
+      return api.setActiveKey({ platform: currentPlatform(), id: id });
+    }, null);
+    if (!result || !result.success) {
+      showToast('切换失败：' + ((result && result.error) || '未知错误'), 'error');
+      return;
+    }
+    config = await safeCall(function () { return api.getConfig(); }, config);
+    await Promise.all([loadModels(), loadVoices(), loadMyVoices(), refreshQuota(), refreshKeyList()]);
+    showToast('已切换当前 Key', 'success');
+  }
+
+  /** 启用/停用 Key */
+  async function toggleKey(id, enabled) {
+    const result = await safeCall(function () {
+      return api.updateApiKey({ platform: currentPlatform(), id: id, enabled: enabled });
+    }, null);
+    if (!result || !result.success) {
+      showToast('更新失败：' + ((result && result.error) || '未知错误'), 'error');
+      return;
+    }
+    config = await safeCall(function () { return api.getConfig(); }, config);
+    await Promise.all([refreshQuota(), refreshKeyList()]);
+  }
+
+  /** 删除 Key */
+  async function removeKey(id, alias) {
+    if (!window.confirm('确定删除 API Key「' + (alias || id) + '」吗？')) return;
+    const result = await safeCall(function () {
+      return api.removeApiKey({ platform: currentPlatform(), id: id });
+    }, null);
+    if (!result || !result.success) {
+      showToast('删除失败：' + ((result && result.error) || '未知错误'), 'error');
+      return;
+    }
+    config = await safeCall(function () { return api.getConfig(); }, config);
+    await Promise.all([loadModels(), loadVoices(), loadMyVoices(), refreshQuota(), refreshKeyList()]);
+    showToast('API Key 已删除', 'success');
+  }
+
   // ---------- 表单 ----------
   function updateCharCount() {
     dom.charCount.textContent = dom.textInput.value.length + ' 字';
@@ -179,7 +433,7 @@
   function applyConfigToForm(cfg) {
     config = cfg || {};
     const cache = readUiCache();
-    dom.apiKeyInput.value = config.apiKey || '';
+    // apiKeyInput 现在是「添加 Key」输入框，不再预填当前 Key（避免误改）
     dom.saveDirInput.value = config.saveDir || '';
     dom.autoPlayCheck.checked = config.autoPlay === true;
 
@@ -238,8 +492,8 @@
   }
 
   function collectConfigFromForm() {
-    return Object.assign({}, config, {
-      apiKey: dom.apiKeyInput.value.trim(),
+    const p = currentPlatform();
+    const next = Object.assign({}, config, {
       saveDir: dom.saveDirInput.value.trim(),
       model: dom.modelSelect.value,
       referenceId: dom.voiceSelect.value,
@@ -247,6 +501,14 @@
       format: dom.formatSelect.value,
       autoPlay: dom.autoPlayCheck.checked
     });
+    // 不再从 apiKeyInput 读取（它现在是"添加 Key"输入框）；保留顶层 apiKey 镜像
+    next.apiKey = config.apiKey || '';
+    if (config.accounts && config.accounts[p]) {
+      config.accounts[p].model = dom.modelSelect.value;
+      config.accounts[p].voiceId = dom.voiceSelect.value;
+      next.accounts = config.accounts;
+    }
+    return next;
   }
 
   // ---------- 数据加载 ----------
@@ -760,6 +1022,10 @@
   // ------- 设置抽屉 -------
   function openSettings() {
     dom.settingsOverlay.hidden = false;
+    renderPlatformTabs();
+    renderQuota((config.accounts && config.accounts[currentPlatform()] && config.accounts[currentPlatform()].quota) || null);
+    refreshKeyList();
+    refreshQuota();
   }
 
   function closeSettings() {
@@ -774,7 +1040,7 @@
       config = next;
       closeSettings();
       showToast('设置已保存', 'success');
-      if (!next.apiKey) showToast('尚未填写 API Key，生成语音前请先配置', 'warning');
+      if (!next.apiKey) showToast('尚未配置 API Key，生成语音前请先在设置中添加', 'warning');
     } catch (e) {
       showToast('保存设置失败：' + (e && e.message ? e.message : '未知错误'), 'error');
     }
@@ -856,6 +1122,22 @@
     dom.chooseSaveDirBtn.addEventListener('click', chooseSaveDir);
     dom.openSaveDirBtn.addEventListener('click', openSaveDir);
 
+    // 多平台 / 多 Key / 额度
+    dom.platformTabs.addEventListener('click', function (e) {
+      const btn = e.target.closest ? e.target.closest('.platform-tab') : null;
+      if (!btn) return;
+      switchPlatform(btn.getAttribute('data-platform'));
+    });
+    dom.addKeyBtn.addEventListener('click', addKey);
+    dom.refreshQuotaBtn.addEventListener('click', refreshQuota);
+    dom.refreshKeysBtn.addEventListener('click', refreshKeyList);
+    dom.newKeyAlias.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); dom.apiKeyInput.focus(); }
+    });
+    dom.apiKeyInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); addKey(); }
+    });
+
     // 音色克隆
     dom.openCloneBtn.addEventListener('click', openClone);
     dom.closeCloneBtn.addEventListener('click', closeClone);
@@ -892,7 +1174,9 @@
     }
 
     config = await safeCall(function () { return api.getConfig(); }, {});
+    platformInfo = await safeCall(function () { return api.getPlatforms(); }, { platforms: [], current: 'fish' });
     applyConfigToForm(config);
+    renderPlatformTabs();
 
     await Promise.all([loadModels(), loadVoices(), loadHistory(), loadMyVoices()]);
 
@@ -908,7 +1192,7 @@
     if (!config.apiKey) {
       setStatus('请先配置 API Key', 'warning');
       openSettings();
-      showToast('首次使用：请先填写 Fish Audio API Key', 'warning');
+      showToast('首次使用：请先在设置中添加 API Key（Fish Audio 或 ElevenLabs）', 'warning');
     } else {
       setStatus('准备就绪');
     }

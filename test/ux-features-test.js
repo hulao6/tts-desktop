@@ -36,6 +36,9 @@ app.whenReady().then(async () => {
     { id: 'clone-training', name: '训练中音色', state: 'training' }
   ]}));
   ipcMain.handle('get-history', m([]));
+  ipcMain.handle('get-platforms', m({ platforms: [], current: 'fish' }));
+  ipcMain.handle('get-quota', m({ used: 100, limit: 1000, remaining: 900, unit: 'characters' }));
+  ipcMain.handle('get-all-quotas', m([]));
   ipcMain.handle('synthesize', m({ success: true, filePath: srcAudio }));
   ipcMain.handle('play-audio', () => { playAudioCalled = true; return { success: true }; });
   let saveAsMode = 'success';
