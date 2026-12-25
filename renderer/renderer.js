@@ -217,10 +217,14 @@
       return;
     }
     if (quota.error) {
-      dom.quotaText.textContent = '额度查询失败';
+      const notSet = quota.error === '尚未配置 API Key';
+      dom.quotaText.textContent = notSet ? '尚未配置 API Key' : '额度查询失败';
+      dom.quotaText.title = notSet ? '' : quota.error;
       dom.quotaPct.textContent = '';
       dom.quotaFill.style.width = '0%';
-      dom.quotaHint.textContent = quota.error;
+      dom.quotaHint.textContent = notSet
+        ? '在下方添加 API Key 并设为当前后即可查看额度'
+        : quota.error;
       return;
     }
     const used = Number(quota.used) || 0;
@@ -280,8 +284,12 @@
       quotaEl.className = 'key-quota';
       const q = quotaMap[k.id];
       if (q && q.error) {
-        quotaEl.textContent = '额度查询失败';
-        quotaEl.classList.add('error');
+        const notSet = q.error === '尚未配置 API Key';
+        quotaEl.textContent = notSet ? '未设置' : '额度查询失败';
+        if (!notSet) {
+          quotaEl.classList.add('error');
+          quotaEl.title = q.error;
+        }
       } else if (q && q.limit > 0) {
         quotaEl.textContent = '剩余 ' + fmtQuota(q.remaining) + '/' + fmtQuota(q.limit);
       } else if (q) {

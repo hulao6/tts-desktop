@@ -296,7 +296,9 @@ class ConfigStore {
       const acc = config.accounts[p];
       const id = newKeyId();
       acc.keys.push({ id, alias: String(alias || '未命名 Key').trim() || '未命名 Key', key: key.trim(), enabled: true });
-      if (!acc.activeKeyId) acc.activeKeyId = id;
+      // 当前 Key 为空（如旧配置迁移留下的“默认 Key”）或已停用时，新 Key 自动生效
+      const current = acc.keys.find((k) => k.id === acc.activeKeyId);
+      if (!current || !current.key || !current.enabled) acc.activeKeyId = id;
       config.platform = p;
       // 删除镜像字段，避免 saveConfig 的旧版 apiKey 兼容分支误清空/覆盖 Key
       delete config.apiKey;

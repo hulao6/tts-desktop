@@ -95,8 +95,23 @@ app.whenReady().then(() => {
   check('旧配置迁移为 Fish Key', mcfg.accounts.fish.keys.length === 1 && mcfg.accounts.fish.keys[0].key === 'legacy_key', JSON.stringify(mcfg.accounts.fish.keys));
   check('迁移后 apiKey 可用', mcfg.apiKey === 'legacy_key', mcfg.apiKey);
 
+  // 11. 空「默认 Key」占当前位时，添加新 Key 应自动生效
+  const emptyDir = path.join(app.getPath('temp'), 'fish-tts-emptykey-' + Date.now());
+  const emptyStore = new ConfigStore(emptyDir);
+  const withEmpty = emptyStore.getConfig();
+  withEmpty.accounts.fish.keys = [{ id: 'default', alias: '默认 Key', key: '', enabled: true }];
+  withEmpty.accounts.fish.activeKeyId = 'default';
+  delete withEmpty.apiKey;
+  emptyStore.saveConfig(withEmpty);
+  const addR = emptyStore.addKey({ platform: 'fish', alias: 'pc', key: 'pc_real_key' });
+  const afterAdd = emptyStore.getConfig();
+  check('空默认 Key 时添加新 Key 成功', addR.success === true);
+  check('新 Key 自动设为当前', afterAdd.accounts.fish.activeKeyId !== 'default');
+  check('顶层 apiKey 指向新 Key', afterAdd.apiKey === 'pc_real_key', afterAdd.apiKey);
+
   fs.rmSync(testDir, { recursive: true, force: true });
   fs.rmSync(oldDir, { recursive: true, force: true });
+  fs.rmSync(emptyDir, { recursive: true, force: true });
 
   console.log('\n[MULTI-KEY STORE] 通过 ' + pass + ' 项，失败 ' + fail + ' 项');
   app.exit(fail === 0 ? 0 : 1);
