@@ -289,6 +289,9 @@ textarea {
   cursor: pointer;
   margin: 6px 0 2px;
 }
+.range-input:disabled { opacity: 0.4; cursor: not-allowed; }
+.range-input:disabled::-webkit-slider-thumb,
+.range-input:disabled::-moz-range-thumb { cursor: not-allowed; }
 .range-input::-webkit-slider-thumb {
   appearance: none;
   width: 17px;
