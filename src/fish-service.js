@@ -7,18 +7,13 @@
 const API_BASE = 'https://api.fish.audio';
 
 // 内置模型列表（作为 API 不可用时的兜底，也用于首次启动展示）
-// 免费模型 s3-pro-free 在 $0 余额下即可使用，但不支持自定义 prosody.speed
+// 免费模型 s3-pro-free 在 $0 余额下即可使用，与 s3-pro 同模型，同样支持 prosody.speed
 const FALLBACK_MODELS = [
-  { id: 's3-pro-free', name: 'S3 Pro Free（免费推荐）', supportsSpeed: false },
-  { id: 's3-pro', name: 'S3 Pro（高质量·付费）', supportsSpeed: true },
-  { id: 'drama-3', name: 'Drama 3（情感表达·付费）', supportsSpeed: true },
-  { id: 's2.1-pro', name: 'S2.1 Pro（旧版·付费）', supportsSpeed: true }
+  { id: 's3-pro-free', name: 'S3 Pro Free（免费推荐）' },
+  { id: 's3-pro', name: 'S3 Pro（高质量·付费）' },
+  { id: 'drama-3', name: 'Drama 3（情感表达·付费）' },
+  { id: 's2.1-pro', name: 'S2.1 Pro（旧版·付费）' }
 ];
-
-// 免费模型（*-free）只能使用默认语速 1.0，发送 prosody.speed 会被 API 拒绝
-function supportsSpeed(model) {
-  return !/-free$/i.test(String(model || ''));
-}
 
 const ERROR_MESSAGES = {
   400: '请求参数有误，请检查文本、音色 ID 或模型设置',
@@ -107,11 +102,10 @@ class FishService {
     const send = async (includeProsody) => {
       const body = {
         text: text.trim(),
-        format,
-        // 显式指定 latency（s3-pro-free 不支持 low，用 normal 最稳妥）
-        latency: 'normal'
+        format
+        // latency 不显式发送，沿用服务端默认 balanced；免费档与付费档行为一致
       };
-      // 语速：官方 REST 统一用 prosody.speed（0.5~2.0）；免费模型不支持
+      // 语速：官方 REST 统一用 prosody.speed（0.5~2.0），免费模型同样支持
       if (includeProsody && speed && speed !== 1) {
         body.prosody = { speed };
       }
@@ -131,7 +125,7 @@ class FishService {
 
         if (!response.ok) {
           const err = await this._handleError(response);
-          err.prosodySpeedRejected = response.status === 400 && /prosody\.speed/i.test(err.message || '');
+          err.prosodySpeedRejected = response.status === 400 && /prosody\.speed|custom prosody/i.test(err.message || '');
           throw err;
         }
 
@@ -145,12 +139,12 @@ class FishService {
       }
     };
 
-    const wantProsody = Boolean(speed && speed !== 1) && supportsSpeed(model);
+    const wantProsody = Boolean(speed && speed !== 1);
     try {
       try {
         return await send(wantProsody);
       } catch (err) {
-        // 未知模型若同样拒绝 prosody.speed，自动省略后重试一次
+        // 若服务端对特定模型/档位仍拒绝 prosody.speed，自动省略后重试一次，避免直接失败
         if (wantProsody && err.prosodySpeedRejected) {
           return await send(false);
         }
@@ -462,7 +456,6 @@ module.exports = {
   FALLBACK_MODELS,
   ERROR_MESSAGES,
   API_BASE,
-  supportsSpeed,
   CLONE_AUDIO_EXTENSIONS,
   CLONE_MAX_FILES,
   CLONE_MAX_FILE_SIZE

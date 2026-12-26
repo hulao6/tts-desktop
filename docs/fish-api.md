@@ -40,7 +40,7 @@
 | `sample_rate` | integer | 按格式 | 见 1.4 |
 | `mp3_bitrate` | integer | 128 | kbps，可用 64/128/192 |
 | `opus_bitrate` | integer | -1000 | bps：-1000（自动）、24000、32000、48000、64000 |
-| `latency` | enum | `normal` | `normal` / `balanced` / `low`；`low` 在 `s3-pro-free` 上不可用 |
+| `latency` | enum | `balanced` | `normal` / `balanced` / `low`；`low` 在 `s3-pro-free` 上按 `balanced` 运行（不报错） |
 | `chunk_length` | integer | 300 | 文本分块长度；**【官方】** s3-pro 上服务会自动管理 chunk_length/temperature/top_p，传值接受但不改变输出 |
 | `normalize` | boolean | true | 文本归一化 |
 | `language` | string | - | BCP-47 标签（如 `es-MX`），只影响数字/日期/单位的读法，不改变音色；不传则自动检测 |
@@ -106,7 +106,7 @@ curl --request POST https://api.fish.audio/v1/tts \
 | 模型 ID | 状态与用途 |
 | --- | --- |
 | `s3-pro` | 推荐，最新一代，68 种语言，支持多说话人；$15.00 / M UTF-8 字节 |
-| `s3-pro-free` | 与 s3-pro 同模型，$0（fair-use 限制），用于测试/原型/开发；无 TTFA/DPA/ZDR 保证；不支持 `latency: "low"` |
+| `s3-pro-free` | 与 s3-pro 同模型，$0（fair-use 限制），用于测试/原型/开发；无 TTFA/DPA/ZDR 保证；同样支持 `prosody.speed` 0.5–2.0，`latency: "low"` 按 `balanced` 运行 |
 | `drama-3` | 表现力导演型，支持声音/停顿/成对作用域标签；$50.00 / M UTF-8 字节（2026-12-14 前促销 $10） |
 | `s2.1-pro` | Legacy，$15.00 / M UTF-8 字节，83 种语言 |
 | `s2.1-pro-free` | **已弃用**，请求会被路由到 `s3-pro-free` 且仍免费；应改用 `s3-pro-free` |

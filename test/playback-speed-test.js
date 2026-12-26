@@ -19,14 +19,13 @@ app.whenReady().then(async () => {
     { text: '历史音频一', time: '今天 10:00', model: 's3-pro-free', filePath: 'C:/tts/history-one.mp3' },
     { text: '历史音频二', time: '昨天 20:00', model: 'drama-3', filePath: 'D:/tts/history-two.wav' }
   ];
-  // 语速记忆需使用支持自定义语速的付费模型（s3-pro-free 不支持 prosody.speed）
   let savedConfig = { apiKey: 'k', model: 's3-pro', speed: 1.0, referenceId: '', format: 'mp3', autoPlay: false };
   let systemPlayerCalled = false;
 
   const m = (v) => () => v;
   ipcMain.handle('get-config', () => savedConfig);
   ipcMain.handle('save-config', (e, cfg) => { savedConfig = JSON.parse(JSON.stringify(cfg)); return { success: true }; });
-  ipcMain.handle('get-models', m([{ id: 's3-pro', name: 'S3 Pro', supportsSpeed: true }]));
+  ipcMain.handle('get-models', m([{ id: 's3-pro', name: 'S3 Pro' }]));
   ipcMain.handle('get-voices', m([]));
   ipcMain.handle('get-my-voices', m({ success: true, voices: [] }));
   ipcMain.handle('get-history', m(HISTORY));

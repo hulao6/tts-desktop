@@ -170,7 +170,7 @@ tts-desktop/
 | 提示 401 | API Key 无效 | 到对应平台重新生成 Key，在设置中替换或新增 |
 | 提示 402 / 429 | 额度不足或限流 | 在设置里切换到另一个 Key，或切换平台 |
 | 合成失败 | 网络不通 | 检查网络（Fish: api.fish.audio / ElevenLabs: api.elevenlabs.io） |
-| 语速没变化 | Fish 免费模型 `s3-pro-free` 或 ElevenLabs v3/v4 不支持自定义语速 | 免费模型会自动使用默认 1.0×；需要变速请换付费模型（Fish `s3-pro` / ElevenLabs Flash v2.5 等） |
+| 语速没变化 | ElevenLabs v3/v4 不支持语速控制；或语速仍为 1.0× | Fish 全系模型（含免费 `s3-pro-free`）均支持 0.5–2.0×；ElevenLabs 需换用 Flash v2.5 / Turbo v2.5 等模型（官方限制 0.7–1.2） |
 | 没有声音 | 音频文件未生成 | 查看输出目录是否有 tts_*.mp3 文件 |
 
 ## 📄 License

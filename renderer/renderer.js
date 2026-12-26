@@ -19,7 +19,6 @@
     voiceSelect: $('voiceSelect'),
     speedRange: $('speedRange'),
     speedValue: $('speedValue'),
-    speedHint: $('speedHint'),
     formatSelect: $('formatSelect'),
     generateBtn: $('generateBtn'),
     statusText: $('statusText'),
@@ -438,25 +437,6 @@
     dom.speedValue.textContent = Number(dom.speedRange.value).toFixed(1) + '×';
   }
 
-  /** 免费模型不支持自定义语速（Fish API 400），禁用滑块并明确提示 */
-  function updateSpeedAvailability() {
-    const platform = currentPlatform();
-    const modelId = dom.modelSelect.value;
-    const m = models.find(function (x) { return x.id === modelId; });
-    const idAllowsSpeed = !/-free$/i.test(modelId);
-    const ok = platform !== 'fish'
-      ? true
-      : (m && typeof m.supportsSpeed === 'boolean' ? m.supportsSpeed : idAllowsSpeed);
-    dom.speedRange.disabled = !ok;
-    dom.speedHint.hidden = ok;
-    if (!ok) {
-      dom.speedHint.textContent = '当前免费模型不支持自定义语速，将使用默认 1.0×；切换付费模型后可调节';
-      dom.speedValue.textContent = '1.0×';
-    } else {
-      updateSpeedLabel();
-    }
-  }
-
   /** 把配置写入界面（下拉框选项可能尚未加载，先记录目标值） */
   function applyConfigToForm(cfg) {
     config = cfg || {};
@@ -485,7 +465,7 @@
     const voiceId = config.referenceId || cache.referenceId || '';
     applySelectValue(dom.modelSelect, modelId);
     applySelectValue(dom.voiceSelect, voiceId);
-    updateSpeedAvailability();
+    updateSpeedLabel();
   }
 
   /** 选中下拉框；若目标值不在选项里则补一个选项，避免配置丢失
@@ -557,7 +537,7 @@
     // 恢复配置中的模型选择（若存在）
     const wanted = config.model || readUiCache().model || '';
     if (wanted) applySelectValue(dom.modelSelect, wanted);
-    updateSpeedAvailability();
+    updateSpeedLabel();
   }
 
   async function loadVoices() {
@@ -652,7 +632,7 @@
       text: text,
       model: dom.modelSelect.value,
       referenceId: dom.voiceSelect.value,
-      speed: dom.speedRange.disabled ? 1.0 : Number(dom.speedRange.value),
+      speed: Number(dom.speedRange.value),
       format: dom.formatSelect.value
     };
 
@@ -679,8 +659,7 @@
       writeUiCache({
         model: payload.model,
         referenceId: payload.referenceId,
-        // 免费模型禁用语速时保留用户设定的记忆值，避免被 1.0 覆盖
-        speed: dom.speedRange.disabled ? Number(dom.speedRange.value) : payload.speed,
+        speed: payload.speed,
         format: payload.format
       });
       refreshHistory();
@@ -1116,7 +1095,7 @@
     });
     dom.modelSelect.addEventListener('change', function () {
       writeUiCache({ model: dom.modelSelect.value });
-      updateSpeedAvailability();
+      updateSpeedLabel();
     });
     dom.voiceSelect.addEventListener('change', function () {
       writeUiCache({ referenceId: dom.voiceSelect.value });
