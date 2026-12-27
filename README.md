@@ -15,7 +15,7 @@
 - 🎭 **音色克隆**：上传参考音频，一键克隆专属音色并永久复用（支持多次采样、逐字稿、音色管理）
 - 🎭 **音色选择**：内置音色、公共音色库与「我的音色」（克隆生成）统一选择
 - ⚡ **模型切换**：支持免费模型 `s3-pro-free`（$0 余额可用）及 S3 Pro / Drama 3 等付费高质量模型
-- 🎚️ **语速调节**：0.5x ~ 2.0x 自由调整
+- 🎚️ **语速调节**：0.5x ~ 2.0x 自由调整（付费模型由服务端原生变速；Fish 免费档自动改用本地保音调变速，保持音高不变）
 - 📁 **本地保存**：音频文件保存到本地目录，支持一键打开输出文件夹、另存为到任意位置
 - ▶️ **自动播放**：可选开启，生成完成后自动试听
 - 📜 **历史记录**：自动记录最近 100 条合成历史，支持重新播放
@@ -97,6 +97,12 @@ node test/multi-platform-test.js
 
 # 多 Key 存储测试（双平台 CRUD/加密/切换/迁移）
 env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe --no-sandbox test/multi-key-store-test.js
+
+# 本地保音调变速测试（时长与音高保持，纯 Node）
+node test/audio-tempo-test.js
+
+# IPC 全链路语速测试（免费档本地变速 / 付费档服务端变速 / 拒绝兜底）
+env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe --no-sandbox test/ipc-tempo-test.js
 ```
 
 > 💡 如果你的环境没有设置 `ELECTRON_RUN_AS_NODE=1`，可以直接用 `npx electron test/smoke-test.js`。
@@ -144,6 +150,7 @@ tts-desktop/
 │   ├── elevenlabs-service.js # ElevenLabs API 封装（TTS/模型/音色/额度）
 │   ├── platform-service.js  # 双平台路由（按当前平台+Key 分发）
 │   ├── config-store.js      # 配置与多 Key 存储（加密/迁移/额度缓存）
+│   ├── audio-tempo.js       # 本地保音调变速（MP3/WAV 解码 + WSOLA + 编码）
 │   └── ipc-handlers.js      # IPC 处理器（主进程与测试共用）
 ├── renderer/
 │   ├── index.html           # 主界面
@@ -159,7 +166,11 @@ tts-desktop/
 │   ├── ux-features-test.js  # 自动播放/音色名称/另存为测试
 │   ├── playback-speed-test.js # 历史内嵌播放/语速记忆测试
 │   ├── multi-platform-test.js # 多平台服务测试（mock fetch）
-│   └── multi-key-store-test.js # 多 Key 存储测试
+│   ├── multi-key-store-test.js # 多 Key 存储测试
+│   ├── fish-speed-test.js   # Fish 语速参数与降级标记测试
+│   ├── speed-ui-test.js     # 免费模型语速 UI 联动测试
+│   ├── audio-tempo-test.js  # 本地保音调变速测试（时长/音高）
+│   └── ipc-tempo-test.js    # IPC 全链路语速测试
 └── README.md
 ```
 
@@ -170,7 +181,7 @@ tts-desktop/
 | 提示 401 | API Key 无效 | 到对应平台重新生成 Key，在设置中替换或新增 |
 | 提示 402 / 429 | 额度不足或限流 | 在设置里切换到另一个 Key，或切换平台 |
 | 合成失败 | 网络不通 | 检查网络（Fish: api.fish.audio / ElevenLabs: api.elevenlabs.io） |
-| 语速没变化 | ElevenLabs v3/v4 不支持语速控制；或语速仍为 1.0× | Fish 全系模型（含免费 `s3-pro-free`）均支持 0.5–2.0×；ElevenLabs 需换用 Flash v2.5 / Turbo v2.5 等模型（官方限制 0.7–1.2） |
+| 语速没变化 | 语速仍为 1.0×；或使用了 ElevenLabs v3/v4 | Fish 免费档 `s3-pro-free` 被服务端拒绝 `prosody.speed`，应用会自动用本地保音调变速（WSOLA），无需换付费模型；ElevenLabs 原生变速仅支持 0.7–1.2，v3/v4 不支持 |
 | 没有声音 | 音频文件未生成 | 查看输出目录是否有 tts_*.mp3 文件 |
 
 ## 📄 License

@@ -33,7 +33,7 @@
 | `text` | string | 必填 | 待合成文本。多说话人时用 `<\|speaker:0\|>`、`<\|speaker:1\|>` 等标签标记说话人 |
 | `reference_id` | string 或 string[] | - | 音色模型 ID（即 Voice Library 中模型的 `_id`）。多说话人传 ID 数组 |
 | `references` | array / 二维数组 | - | zero-shot 克隆：`[{audio, text}]`（audio 为音频字节，需 MessagePack）；多说话人时每个说话人一组 |
-| `prosody` | object | - | `{speed, volume, normalize_loudness}`。`speed` 0.5–2.0（默认 1.0）；`volume` -20–20 dB（默认 0）；`normalize_loudness` 仅 S2 系列支持 |
+| `prosody` | object | - | `{speed, volume, normalize_loudness}`。`speed` 0.5–2.0（默认 1.0）；`volume` -20–20 dB（默认 0）；`normalize_loudness` 仅 S2 系列支持。**【实测】** `s3-pro-free` 拒绝 `prosody.speed`（HTTP 400），需本地变速或换付费模型 |
 | `temperature` | number | 0.7 | 采样温度 |
 | `top_p` | number | 0.7 | 核采样 |
 | `format` | enum | `mp3` | `mp3` / `wav` / `pcm` / `opus` |
@@ -60,16 +60,17 @@
 curl --request POST https://api.fish.audio/v1/tts \
   --header "Authorization: Bearer $FISH_API_KEY" \
   --header "Content-Type: application/json" \
-  --header "model: s3-pro-free" \
+  --header "model: s3-pro" \
   --data '{
     "text": "Hello! Welcome to Fish Audio.",
     "reference_id": "9a9cf47702da476aa4629e2506d4a857",
     "format": "mp3",
-    "latency": "normal",
     "prosody": { "speed": 1.2, "volume": 0 }
   }' \
   --output out.mp3
 ```
+
+> **【实测】** `s3-pro-free` 发送 `prosody.speed` 会返回 400（`Model s3-pro-free does not support custom prosody speed control`）。免费档如需变速，应在客户端对合成结果做保音调时间伸缩（本项目用 WSOLA 实现），或改用付费模型。
 
 多说话人示例：**【官方】**
 
@@ -106,7 +107,7 @@ curl --request POST https://api.fish.audio/v1/tts \
 | 模型 ID | 状态与用途 |
 | --- | --- |
 | `s3-pro` | 推荐，最新一代，68 种语言，支持多说话人；$15.00 / M UTF-8 字节 |
-| `s3-pro-free` | 与 s3-pro 同模型，$0（fair-use 限制），用于测试/原型/开发；无 TTFA/DPA/ZDR 保证；同样支持 `prosody.speed` 0.5–2.0，`latency: "low"` 按 `balanced` 运行 |
+| `s3-pro-free` | 与 s3-pro 同模型，$0（fair-use 限制），用于测试/原型/开发；无 TTFA/DPA/ZDR 保证；**【实测】** 拒绝 `prosody.speed`（400），`latency: "low"` 按 `balanced` 运行 |
 | `drama-3` | 表现力导演型，支持声音/停顿/成对作用域标签；$50.00 / M UTF-8 字节（2026-12-14 前促销 $10） |
 | `s2.1-pro` | Legacy，$15.00 / M UTF-8 字节，83 种语言 |
 | `s2.1-pro-free` | **已弃用**，请求会被路由到 `s3-pro-free` 且仍免费；应改用 `s3-pro-free` |

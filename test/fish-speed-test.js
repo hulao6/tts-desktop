@@ -57,14 +57,15 @@ async function main() {
   await svc.synthesize({ text: '你好', model: 's3-pro-free', speed: 1.0 });
   check('语速 1.0 不发送 prosody', !calls[0].body.prosody, JSON.stringify(calls[0].body));
 
-  // 4. 服务端若仍因 prosody.speed 返回 400：自动省略后重试一次并成功
+  // 4. 服务端若仍因 prosody.speed 返回 400：自动省略后重试一次，并标记需本地变速
   mockFetch((n) => n === 1
     ? errorResponse(400, 'Model does not support custom prosody speed control (prosody.speed). Omit it to use the default speed (1.0)')
     : audioResponse());
-  await svc.synthesize({ text: '你好', model: 's3-pro-free', speed: 1.3 });
+  const fallbackBuf = await svc.synthesize({ text: '你好', model: 's3-pro-free', speed: 1.3 });
   check('prosody 被拒时自动重试', calls.length === 2, calls.length);
   check('首次请求带 prosody', calls[0].body.prosody && calls[0].body.prosody.speed === 1.3);
   check('重试请求省略 prosody', !calls[1].body.prosody, JSON.stringify(calls[1].body));
+  check('降级结果标记 _prosodyFallback，避免上层静默使用 1.0×', fallbackBuf._prosodyFallback === true);
 
   // 5. 其他 400 错误不重试
   mockFetch(() => errorResponse(400, 'invalid reference_id'));

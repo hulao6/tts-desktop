@@ -144,9 +144,12 @@ class FishService {
       try {
         return await send(wantProsody);
       } catch (err) {
-        // 若服务端对特定模型/档位仍拒绝 prosody.speed，自动省略后重试一次，避免直接失败
+        // 若服务端对特定模型/档位仍拒绝 prosody.speed，自动省略后重试一次，
+        // 并标记 _prosodyFallback 供上层做本地变速，避免静默退回 1.0×
         if (wantProsody && err.prosodySpeedRejected) {
-          return await send(false);
+          const fallback = await send(false);
+          fallback._prosodyFallback = true;
+          return fallback;
         }
         throw err;
       }

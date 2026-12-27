@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { ipcMain, shell, dialog } = require('electron');
 const { PLATFORMS } = require('./platform-service');
+const { applyTempo } = require('./audio-tempo');
 
 /**
  * @param {Object} ctx
@@ -107,9 +108,19 @@ function registerIpcHandlers({ store, platformService, fishService, getWindow })
 
   ipcMain.handle('synthesize', async (_event, params) => {
     try {
-      const audioBuffer = await svc.synthesize(params);
-
       const config = store.getConfig();
+      const model = params.model || config.model || '';
+      const platform = config.platform || 'fish';
+      // Fish 免费档（s3-pro-free 等）服务端明确拒绝 prosody.speed（400），
+      // 因此不发送该参数，合成后通过本地 WSOLA 保音调变速
+      const freeFish = platform !== 'elevenlabs' && /-free$/i.test(String(model));
+      const requestParams = freeFish ? Object.assign({}, params, { speed: 1.0 }) : params;
+      let audioBuffer = await svc.synthesize(requestParams);
+      const speed = Number(params.speed);
+      if (isFinite(speed) && speed !== 1 && (freeFish || audioBuffer._prosodyFallback)) {
+        audioBuffer = await applyTempo(audioBuffer, speed);
+      }
+
       const saveDir = store.ensureSaveDir(config.saveDir);
       const timestamp = new Date();
       const stamp = [
