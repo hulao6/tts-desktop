@@ -83,6 +83,77 @@ class ElevenLabsService {
     return error;
   }
 
+  /** 统一带超时的 GET 请求 */
+  async _fetchWithTimeout(url, timeoutMs = 15000) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, {
+        method: 'GET',
+        headers: this._headers(),
+        signal: controller.signal
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  /**
+   * 拉取当前 Key 可见的全部音色原始列表
+   * 优先 /v2/voices 分页（v1 已弃用且工作区音色 >500 会失效），失败时降级 /v1/voices
+   */
+  async _fetchVoicesRaw() {
+    this._requireKey();
+    let v2Error = null;
+    let gotV2 = false;
+    const all = [];
+    try {
+      let nextToken = '';
+      for (let page = 0; page < 30; page++) {
+        const qs = new URLSearchParams({ page_size: '100', include_total_count: 'false' });
+        if (nextToken) qs.set('next_page_token', nextToken);
+        const response = await this._fetchWithTimeout(`${API_BASE}/v2/voices?${qs.toString()}`, 20000);
+        if (!response.ok) {
+          v2Error = await this._handleError(response);
+          break;
+        }
+        const data = await response.json();
+        if (!Array.isArray(data.voices)) break;
+        gotV2 = true;
+        all.push(...data.voices);
+        if (!data.has_more || !data.next_page_token) break;
+        nextToken = data.next_page_token;
+      }
+    } catch (err) {
+      v2Error = err;
+    }
+    if (gotV2) return all;
+
+    const response = await this._fetchWithTimeout(`${API_BASE}/v1/voices`, 15000);
+    if (!response.ok) {
+      const err = await this._handleError(response);
+      if (v2Error && err.status === 401) err.message += `；v2 也失败：${v2Error.message}`;
+      throw err;
+    }
+    const data = await response.json();
+    const list = Array.isArray(data) ? data : (data.voices || []);
+    if (!Array.isArray(list)) throw new Error('音色列表响应格式异常');
+    return list;
+  }
+
+  /** fine_tuning.state 在 v1 是对象、v2 可能是字符串，统一取值 */
+  _fineTuningState(voice) {
+    const ft = voice.fine_tuning;
+    if (!ft) return '';
+    const state = ft.state;
+    if (typeof state === 'string') return state;
+    if (state && typeof state === 'object') {
+      const values = Object.values(state).map(String);
+      return values.includes('fine_tuned') ? 'fine_tuned' : (values[0] || '');
+    }
+    return '';
+  }
+
   /**
    * TTS 合成
    * POST /v1/text-to-speech/{voice_id}?output_format=mp3_44100_128
@@ -176,50 +247,69 @@ class ElevenLabsService {
     }
   }
 
-  /** 获取音色列表 GET /v1/voices */
+  /** 获取全部可用音色（含网页端创建的克隆），优先 /v2/voices 分页，失败降级 /v1/voices */
   async getVoices() {
     try {
-      this._requireKey();
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 15000);
-      let response;
-      try {
-        response = await fetch(`${API_BASE}/v1/voices`, {
-          method: 'GET',
-          headers: this._headers(),
-          signal: controller.signal
-        });
-      } finally {
-        clearTimeout(timeout);
-      }
-      if (!response.ok) return [];
-      const data = await response.json();
-      const list = Array.isArray(data) ? data : (data.voices || []);
-      if (!Array.isArray(list)) return [];
+      const list = await this._fetchVoicesRaw();
       return list.map((v) => ({
         id: String(v.voice_id || ''),
         name: String(v.name || '未命名音色'),
-        category: String(v.category || '')
+        category: String(v.category || ''),
+        isOwner: v.is_owner === true ? true : (v.is_owner === false ? false : null),
+        voiceType: String(v.voice_type || ''),
+        fineTuningState: this._fineTuningState(v)
       })).filter((v) => v.id);
-    } catch {
+    } catch (err) {
+      this.lastVoicesError = err;
       return [];
     }
   }
 
   /**
-   * 「我的」音色：ElevenLabs 用 category === 'cloned' 区分克隆音色
+   * 「我的」音色：IVC 为 category=cloned，PVC 为 category=professional
+   * 排除声音库/默认音色（voice_type 为 community/default，或 is_owner=false）
    * 输出结构对齐 FishService.getMyVoices
    */
   async getMyVoices() {
-    const voices = await this.getVoices();
-    return voices
-      .filter((v) => v.category === 'cloned')
-      .map((v) => ({
-        id: v.id,
-        name: v.name,
-        state: 'ready',
-        visibility: 'private'
-      }));
+    let list;
+    try {
+      list = await this._fetchVoicesRaw();
+      this.lastVoicesError = null;
+    } catch (err) {
+      this.lastVoicesError = err;
+      const hint = err.status === 403
+        ? '（请在 ElevenLabs → API Keys 中给该 Key 开启 Voices (read) 权限，并确认与网页登录同一工作区）'
+        : '';
+      throw new Error('获取音色列表失败：' + err.message + hint);
+    }
+
+    const result = new Map();
+    for (const v of list) {
+      const id = String(v.voice_id || '');
+      if (!id || result.has(id)) continue;
+      const category = String(v.category || '');
+      const voiceType = String(v.voice_type || '');
+      const isMine = !['community', 'default'].includes(voiceType)
+        && v.is_owner !== false
+        && (category === 'cloned' || category === 'professional' || v.is_owner === true);
+      if (!isMine) continue;
+
+      let state = 'ready';
+      if (category === 'professional') {
+        const ft = this._fineTuningState(v);
+        if (ft === 'failed') state = 'failed';
+        else if (ft === 'queued' || ft === 'delayed') state = 'queued';
+        else if (['draft', 'not_verified', 'not_started', 'fine_tuning'].includes(ft)) state = 'training';
+      }
+      result.set(id, {
+        id,
+        name: String(v.name || '未命名音色'),
+        state,
+        visibility: 'private',
+        category
+      });
+    }
+    return Array.from(result.values());
   }
 
   /**

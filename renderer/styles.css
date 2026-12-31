@@ -661,6 +661,11 @@ textarea {
   background: transparent;
   padding-left: 0;
 }
+.my-voice-list li.my-voice-error {
+  color: var(--danger, #ff6b7a);
+  white-space: normal;
+  line-height: 1.5;
+}
 .audio-name,
 .voice-name {
   flex: 1;

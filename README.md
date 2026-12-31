@@ -103,6 +103,9 @@ node test/audio-tempo-test.js
 
 # IPC 全链路语速测试（免费档本地变速 / 付费档服务端变速 / 拒绝兜底）
 env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe --no-sandbox test/ipc-tempo-test.js
+
+# ElevenLabs 音色列表测试（v2 分页 / IVC+PVC 识别 / 权限诊断，纯 Node）
+node test/elevenlabs-voices-test.js
 ```
 
 > 💡 如果你的环境没有设置 `ELECTRON_RUN_AS_NODE=1`，可以直接用 `npx electron test/smoke-test.js`。
@@ -157,7 +160,8 @@ tts-desktop/
 │   ├── styles.css           # 样式
 │   └── renderer.js          # 渲染进程逻辑
 ├── docs/
-│   └── fish-api.md          # Fish Audio API 参考文档
+│   ├── fish-api.md          # Fish Audio API 参考文档
+│   └── elevenlabs-api.md    # ElevenLabs API 参考文档
 ├── test/
 │   ├── smoke-test.js        # 冒烟测试
 │   ├── store-test.js        # 配置存储测试
@@ -170,7 +174,8 @@ tts-desktop/
 │   ├── fish-speed-test.js   # Fish 语速参数与降级标记测试
 │   ├── speed-ui-test.js     # 免费模型语速 UI 联动测试
 │   ├── audio-tempo-test.js  # 本地保音调变速测试（时长/音高）
-│   └── ipc-tempo-test.js    # IPC 全链路语速测试
+│   ├── ipc-tempo-test.js    # IPC 全链路语速测试
+│   └── elevenlabs-voices-test.js # ElevenLabs 音色分页/克隆识别测试
 └── README.md
 ```
 
@@ -183,6 +188,7 @@ tts-desktop/
 | 合成失败 | 网络不通 | 检查网络（Fish: api.fish.audio / ElevenLabs: api.elevenlabs.io） |
 | 语速没变化 | 语速仍为 1.0×；或使用了 ElevenLabs v3/v4 | Fish 免费档 `s3-pro-free` 被服务端拒绝 `prosody.speed`，应用会自动用本地保音调变速（WSOLA），无需换付费模型；ElevenLabs 原生变速仅支持 0.7–1.2，v3/v4 不支持 |
 | 没有声音 | 音频文件未生成 | 查看输出目录是否有 tts_*.mp3 文件 |
+| ElevenLabs 网页端克隆的音色没显示 | API Key 缺少 `Voices (read)` 权限，或 Key 与网页不属于同一工作区；PVC 可能仍在训练 | 在 ElevenLabs → API Keys 给 Key 开启 Voices (read) 与 Text to Speech，确认同一工作区；若「我的音色」显示红色报错，按报错处理。IVC（`cloned`）与 PVC（`professional`）均会自动同步 |
 
 ## 📄 License
 

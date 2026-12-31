@@ -57,11 +57,26 @@ curl -X POST "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb?o
 
 ---
 
-## 3. 音色列表：GET /v1/voices
+## 3. 音色列表：GET /v2/voices（优先） / GET /v1/voices（降级）
 
-**【官方】** `GET https://api.elevenlabs.io/v1/voices`，响应 `{ voices: [{ voice_id, name, category, labels, preview_url }] }`。
+**【官方】** `GET https://api.elevenlabs.io/v2/voices` 支持搜索、筛选与分页：
+- `page_size`（默认 10，最大 100）、`next_page_token`、`has_more`；按 `has_more` + `next_page_token` 翻页拉全，不要依赖 `total_count`。
+- `voice_type`：`personal` / `workspace` / `community` / `default` / `non-default` / `non-community` / `saved`。
+- 响应 `VoiceResponseModel.category` 允许值：`generated`、`cloned`、`premade`、`professional`、`famous`、`high_quality`；另含 `is_owner`、`fine_tuning` 等字段。
 
-**【官方】** `category === 'cloned'` 表示克隆音色。本项目用它映射「我的音色」列表，与 Fish 的 `state` 字段语义对齐为 `ready`。
+**【官方】** `GET /v1/voices` 已标记 Deprecated，且**工作区音色超过 500 个后停止工作**；本项目仅在 v2 请求失败时降级使用它（无分页，无 `show_legacy` 参数）。
+
+**【官方】** 网页端在线克隆的音色与 API 创建的音色写入同一个「我的音色」集合，可通过音色接口取回：
+- 即时克隆（IVC）→ `category: 'cloned'`
+- 专业克隆（PVC）→ `category: 'professional'`，训练状态见 `fine_tuning.state`（v1 为对象、v2 可能为字符串）
+
+**【实测/约束】** 本项目「我的音色」判定：`voice_type` 不为 `community`/`default`、`is_owner !== false`，且 `category` 为 `cloned` / `professional` 或 `is_owner === true`；PVC 未训练完成时按状态映射为 `training` / `queued` / `failed`，UI 不将其加入可选下拉框。其余与 Fish 的 `state` 语义对齐为 `ready`。
+
+**【排查】** 网页里有、客户端里没有时，按顺序核对：
+1. API Key 是否开启 **Voices (read)** 权限（默认受限，最常见原因；见官方帮助中心《Why can't I access my voices via third-party services?》）；
+2. API Key 是否与网页登录账号属于同一 workspace；
+3. PVC 是否仍在训练/验证中；
+4. 若在「我的音色」列表看到红色错误提示，直接按提示处理，不要误判为「没有克隆音色」。
 
 ---
 

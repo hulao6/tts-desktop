@@ -43,6 +43,7 @@ async function main() {
   console.log('[OK] 模型列表兜底返回', models.length, '个模型:', models.map(m => m.id).join(', '));
 
   console.log('[API TEST] 测试完成');
+  process.exit(0);
 }
 
 main().catch(err => {

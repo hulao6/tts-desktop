@@ -86,6 +86,7 @@
   let selectedAudioFiles = []; // 克隆时选中的参考音频 [{ path, name, size }]
   let isCloning = false;       // 防止重复点击克隆
   let myVoices = [];           // 我的音色（克隆生成的）
+  let myVoicesError = '';      // 获取我的音色失败原因
 
   /** 读取本地 UI 缓存 */
   function readUiCache() {
@@ -382,7 +383,8 @@
     dom.newKeyAlias.value = '';
     config = await safeCall(function () { return api.getConfig(); }, config);
     renderPlatformTabs();
-    await Promise.all([refreshQuota(), refreshKeyList()]);
+    // 新 Key 可能自动激活，需同步刷新模型/音色与我的音色，否则仍显示旧 Key 的列表
+    await Promise.all([loadModels(), loadVoices(), loadMyVoices(), refreshQuota(), refreshKeyList()]);
     showToast('API Key 已添加', 'success');
   }
 
@@ -560,18 +562,29 @@
     empty.textContent = '默认音色';
     dom.voiceSelect.appendChild(empty);
 
-    // 公共音色
+    // ElevenLabs 的音色列表本身包含我的克隆音色，按 ID 去重并统一标注
+    const readyStates = ['trained', 'ready', 'created'];
+    const myById = new Map();
+    myVoices.forEach(function (v) { if (v.id) myById.set(v.id, v); });
+    const added = new Set();
+
+    // 公共音色（若同时是我的克隆音色，显示「我的音色 ·」前缀；未就绪的不加入）
     publicVoices.forEach(function (v) {
+      if (!v.id || added.has(v.id)) return;
+      const mine = myById.get(v.id);
+      if (mine && mine.state && !readyStates.includes(mine.state)) return;
+      added.add(v.id);
       const option = document.createElement('option');
       option.value = v.id;
-      option.textContent = v.name || v.id;
+      option.textContent = mine ? '我的音色 · ' + (mine.name || v.name || v.id) : (v.name || v.id);
       dom.voiceSelect.appendChild(option);
     });
 
-    // 我的克隆音色：加「我的」前缀便于区分，已就绪的才可选（训练中/失败的不加入）
-    const readyStates = ['trained', 'ready', 'created'];
+    // 我的克隆音色：若公共列表未返回则补上，已就绪的才可选
     myVoices.forEach(function (v) {
+      if (!v.id || added.has(v.id)) return;
       if (v.state && !readyStates.includes(v.state)) return;
+      added.add(v.id);
       const option = document.createElement('option');
       option.value = v.id;
       option.textContent = '我的音色 · ' + (v.name || v.id);
@@ -950,6 +963,7 @@
     if (!api.getMyVoices) return;
     const result = await safeCall(function () { return api.getMyVoices(); }, { success: false, voices: [] });
     myVoices = (result && result.success && Array.isArray(result.voices)) ? result.voices : [];
+    myVoicesError = (result && result.success) ? '' : ((result && result.error) || '');
     renderMyVoices();
   }
 
@@ -957,8 +971,11 @@
     dom.myVoiceList.innerHTML = '';
     if (!myVoices.length) {
       const li = document.createElement('li');
-      li.className = 'my-voice-empty';
-      li.textContent = '还没有克隆的音色，点击左侧「＋ 克隆音色」创建';
+      li.className = myVoicesError ? 'my-voice-empty my-voice-error' : 'my-voice-empty';
+      li.textContent = myVoicesError
+        ? '获取失败：' + myVoicesError
+        : '还没有克隆的音色，点击左侧「＋ 克隆音色」创建（网页端在线克隆的音色也会同步显示）';
+      if (myVoicesError) li.title = myVoicesError;
       dom.myVoiceList.appendChild(li);
       return;
     }

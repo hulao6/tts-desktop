@@ -78,7 +78,7 @@ async function main() {
   const voices = await el.getVoices();
   check('ElevenLabs 音色列表映射', voices.length === 2 && voices[0].id === 'v1');
   const myVoices = await el.getMyVoices();
-  check('ElevenLabs 我的音色只含 cloned', myVoices.length === 1 && myVoices[0].id === 'v2');
+  check('ElevenLabs 我的音色包含克隆音色', myVoices.length === 1 && myVoices[0].id === 'v2');
 
   mockFetch(async () => jsonResponse({ subscription: { character_count: 300, character_limit: 1000, tier: 'free' } }));
   const quota = await el.getAccount();
