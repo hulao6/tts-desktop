@@ -112,7 +112,7 @@ curl -X POST "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb?o
 
 | 状态码 | 含义 | 本项目提示 |
 | --- | --- | --- |
-| 401 | Key 无效 | API Key 无效或已过期 |
+| 401 | Key 无效，或 `detail.code=missing_permissions`（Key 权限不足，如缺 `user_read` / `voices_read`） | 缺权限时明确提示缺少哪项权限并要求开启 Voices (read) / User (read) / Text to Speech；否则提示 Key 无效或已过期 |
 | 403 | 权限不足（如免费账户请求 wav） | 没有权限访问该资源 |
 | 404 | 音色/模型不存在 | 音色或模型不存在 |
 | 422 | 参数不合法（文本过长/语速超范围） | 请求参数不合法 |

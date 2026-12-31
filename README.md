@@ -188,7 +188,7 @@ tts-desktop/
 | 合成失败 | 网络不通 | 检查网络（Fish: api.fish.audio / ElevenLabs: api.elevenlabs.io） |
 | 语速没变化 | 语速仍为 1.0×；或使用了 ElevenLabs v3/v4 | Fish 免费档 `s3-pro-free` 被服务端拒绝 `prosody.speed`，应用会自动用本地保音调变速（WSOLA），无需换付费模型；ElevenLabs 原生变速仅支持 0.7–1.2，v3/v4 不支持 |
 | 没有声音 | 音频文件未生成 | 查看输出目录是否有 tts_*.mp3 文件 |
-| ElevenLabs 网页端克隆的音色没显示 | API Key 缺少 `Voices (read)` 权限，或 Key 与网页不属于同一工作区；PVC 可能仍在训练 | 在 ElevenLabs → API Keys 给 Key 开启 Voices (read) 与 Text to Speech，确认同一工作区；若「我的音色」显示红色报错，按报错处理。IVC（`cloned`）与 PVC（`professional`）均会自动同步 |
+| ElevenLabs 网页端克隆的音色没显示 / 额度查询失败 | API Key 权限不足（ElevenLabs 返回 401 `missing_permissions`，缺 `voices_read` / `user_read`），或 Key 与网页不属于同一工作区；PVC 可能仍在训练 | 在 ElevenLabs → API Keys 给该 Key 开启 **User (read)**、**Voices (read)**、**Text to Speech** 权限并保存，确认同一工作区；客户端 Key 列表会直接显示「缺少 xxx 权限」，「我的音色」显示详细报错。IVC（`cloned`）与 PVC（`professional`）均会自动同步 |
 
 ## 📄 License
 

@@ -91,6 +91,22 @@ async function main() {
   check('错误包含 Voices (read) 权限指引', err && err.message.includes('Voices (read)'), err && err.message);
   check('403 时 getVoices 兼容返回空数组', Array.isArray(await el.getVoices()));
 
+  // ===== 4. 401 missing_permissions：真实账号场景，不应误报 Key 无效 =====
+  mockFetch(() => jsonResponse({
+    detail: {
+      type: 'authentication_error',
+      code: 'unauthorized',
+      message: 'The API key you used is missing the permission voices_read to execute this operation.',
+      status: 'missing_permissions'
+    }
+  }, 401));
+  err = null;
+  try { await el.getMyVoices(); } catch (e) { err = e; }
+  check('401 missing_permissions 抛出错误', !!err, err);
+  check('不误报「API Key 无效」', err && !err.message.includes('API Key 无效'), err && err.message);
+  check('明确指出缺少 voices_read 权限', err && err.message.includes('voices_read'), err && err.message);
+  check('给出开启权限的操作指引', err && err.message.includes('API Keys'), err && err.message);
+
   global.fetch = originalFetch;
   console.log('\n[ELEVENLABS VOICES TEST] 通过 ' + pass + ' 项，失败 ' + fail + ' 项');
   process.exit(fail === 0 ? 0 : 1);

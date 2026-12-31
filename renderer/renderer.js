@@ -286,7 +286,9 @@
       const q = quotaMap[k.id];
       if (q && q.error) {
         const notSet = q.error === '尚未配置 API Key';
-        quotaEl.textContent = notSet ? '未设置' : '额度查询失败';
+        const missingPerm = /缺少\s+(\w+)\s+权限/.exec(q.error);
+        quotaEl.textContent = notSet ? '未设置'
+          : (missingPerm ? '缺少 ' + missingPerm[1] + ' 权限' : '额度查询失败');
         if (!notSet) {
           quotaEl.classList.add('error');
           quotaEl.title = q.error;

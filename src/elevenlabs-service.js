@@ -62,19 +62,39 @@ class ElevenLabsService {
 
   async _handleError(response) {
     let detail = '';
+    let code = '';
     try {
       const text = await response.text();
       try {
         const json = JSON.parse(text);
-        detail = json.detail && json.detail.message
+        if (json && json.detail && typeof json.detail === 'object') {
+          code = String(json.detail.code || json.detail.status || '');
+        }
+        detail = json && json.detail && json.detail.message
           ? json.detail.message
-          : (json.detail || json.message || json.error || text);
+          : (json && (json.detail || json.message || json.error)) || text;
       } catch {
         detail = text;
       }
     } catch {
       detail = '';
     }
+
+    // ElevenLabs 缺权限时返回 401 + detail.code=missing_permissions，
+    // 不能笼统报“API Key 无效”，否则用户会误去重新生成 Key
+    const missing = /missing (?:the )?permission (\w+)/i.exec(String(detail));
+    if (code === 'missing_permissions' || missing) {
+      const perm = missing ? missing[1] : '相应';
+      const error = new Error(
+        `API Key 缺少 ${perm} 权限，请在 ElevenLabs → API Keys 中开启 Voices (read)、User (read) 与 Text to Speech 权限后重试`
+      );
+      error.status = response.status;
+      error.code = 'missing_permissions';
+      error.permission = missing ? missing[1] : '';
+      error.detail = detail;
+      return error;
+    }
+
     const base = ERROR_MESSAGES[response.status] || `请求失败（HTTP ${response.status}）`;
     const msg = detail && detail !== base ? `${base}：${String(detail).slice(0, 200)}` : base;
     const error = new Error(msg);
@@ -131,9 +151,7 @@ class ElevenLabsService {
 
     const response = await this._fetchWithTimeout(`${API_BASE}/v1/voices`, 15000);
     if (!response.ok) {
-      const err = await this._handleError(response);
-      if (v2Error && err.status === 401) err.message += `；v2 也失败：${v2Error.message}`;
-      throw err;
+      throw await this._handleError(response);
     }
     const data = await response.json();
     const list = Array.isArray(data) ? data : (data.voices || []);
@@ -277,9 +295,11 @@ class ElevenLabsService {
       this.lastVoicesError = null;
     } catch (err) {
       this.lastVoicesError = err;
-      const hint = err.status === 403
-        ? '（请在 ElevenLabs → API Keys 中给该 Key 开启 Voices (read) 权限，并确认与网页登录同一工作区）'
-        : '';
+      const hint = err.code === 'missing_permissions'
+        ? ''
+        : (err.status === 403
+          ? '（请在 ElevenLabs → API Keys 中给该 Key 开启 Voices (read) 权限，并确认与网页登录同一工作区）'
+          : '');
       throw new Error('获取音色列表失败：' + err.message + hint);
     }
 
