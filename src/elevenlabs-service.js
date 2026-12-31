@@ -16,7 +16,7 @@ const SPEED_MIN = 0.7;
 const SPEED_MAX = 1.2;
 
 // 官方说明：v3 / v4 / v4-turbo 不支持语速控制，发送 speed 会被忽略
-const NO_SPEED_MODELS = ['eleven_v3', 'eleven_v4', 'eleven_v4_turbo'];
+const NO_SPEED_MODELS = ['eleven_v3', 'eleven_v3_conversational', 'eleven_v4', 'eleven_v4_turbo'];
 
 const FALLBACK_MODELS = [
   { id: 'eleven_multilingual_v2', name: 'Multilingual v2（推荐·中文友好）' },
@@ -451,5 +451,6 @@ module.exports = {
   ERROR_MESSAGES,
   SPEED_MIN,
   SPEED_MAX,
+  NO_SPEED_MODELS,
   API_BASE
 };

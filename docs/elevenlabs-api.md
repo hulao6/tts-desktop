@@ -35,7 +35,7 @@
 **【官方】语速范围 0.7~1.2，默认 1.0。** 超出范围会被拒绝或忽略。
 **【官方】Eleven v3 / v4 / v4 Turbo 不支持语速控制**，需改用 Flash v2.5 / Turbo v2.5。
 
-**【实测/约束】** 本项目 UI 滑块沿用 0.5~2.0 语义，服务层做 clamp 映射到 0.7~1.2；对不支持的模型不发 `voice_settings`。
+**【实测/约束】** 本项目 UI 滑块沿用 0.5~2.0 语义，服务层做 clamp 映射到 0.7~1.2；对 `eleven_v3` / `eleven_v3_conversational` / `eleven_v4` / `eleven_v4_turbo` 不发 `voice_settings`，改由 IPC 层用本地 WSOLA 保音调变速（`src/audio-tempo.js`），确保滑块在这些模型上同样真实生效且音高不变；UI 会显示对应提示。
 
 ### 1.3 curl 示例
 

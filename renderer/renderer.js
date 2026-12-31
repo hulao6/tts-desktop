@@ -19,6 +19,7 @@
     voiceSelect: $('voiceSelect'),
     speedRange: $('speedRange'),
     speedValue: $('speedValue'),
+    speedHint: $('speedHint'),
     formatSelect: $('formatSelect'),
     generateBtn: $('generateBtn'),
     statusText: $('statusText'),
@@ -439,6 +440,15 @@
 
   function updateSpeedLabel() {
     dom.speedValue.textContent = Number(dom.speedRange.value).toFixed(1) + '×';
+    if (!dom.speedHint) return;
+    // 与 src/elevenlabs-service.js 的 NO_SPEED_MODELS 保持一致，仅用于前端提示
+    const elNoServerSpeed = currentPlatform() === 'elevenlabs'
+      && ['eleven_v3', 'eleven_v3_conversational', 'eleven_v4', 'eleven_v4_turbo']
+        .includes(String(dom.modelSelect.value || ''));
+    dom.speedHint.hidden = !elNoServerSpeed;
+    dom.speedHint.textContent = elNoServerSpeed
+      ? '该模型不支持服务端语速，将用本地保音调变速（音高不变）'
+      : '';
   }
 
   /** 把配置写入界面（下拉框选项可能尚未加载，先记录目标值） */

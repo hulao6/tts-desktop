@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { ipcMain, shell, dialog } = require('electron');
 const { PLATFORMS } = require('./platform-service');
+const { NO_SPEED_MODELS: EL_NO_SPEED_MODELS } = require('./elevenlabs-service');
 const { applyTempo } = require('./audio-tempo');
 
 /**
@@ -111,13 +112,16 @@ function registerIpcHandlers({ store, platformService, fishService, getWindow })
       const config = store.getConfig();
       const model = params.model || config.model || '';
       const platform = config.platform || 'fish';
-      // Fish 免费档（s3-pro-free 等）服务端明确拒绝 prosody.speed（400），
-      // 因此不发送该参数，合成后通过本地 WSOLA 保音调变速
+      // 服务端不支持语速的场景：Fish 免费档（拒绝 prosody.speed 400）、
+      // ElevenLabs v3/v4 系列（官方不支持 voice_settings.speed）
+      // 均不改请求语速，合成后用本地 WSOLA 保音调变速，确保滑块真实生效
       const freeFish = platform !== 'elevenlabs' && /-free$/i.test(String(model));
-      const requestParams = freeFish ? Object.assign({}, params, { speed: 1.0 }) : params;
+      const elLocalTempo = platform === 'elevenlabs' && EL_NO_SPEED_MODELS.includes(String(model));
+      const localTempo = freeFish || elLocalTempo;
+      const requestParams = localTempo ? Object.assign({}, params, { speed: 1.0 }) : params;
       let audioBuffer = await svc.synthesize(requestParams);
       const speed = Number(params.speed);
-      if (isFinite(speed) && speed !== 1 && (freeFish || audioBuffer._prosodyFallback)) {
+      if (isFinite(speed) && speed !== 1 && (localTempo || audioBuffer._prosodyFallback)) {
         audioBuffer = await applyTempo(audioBuffer, speed);
       }
 

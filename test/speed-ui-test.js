@@ -55,7 +55,9 @@ app.whenReady().then(async () => {
   const readUI = () => win.webContents.executeJavaScript(`(() => ({
     disabled: document.getElementById('speedRange').disabled,
     value: document.getElementById('speedRange').value,
-    hasHint: !!document.getElementById('speedHint'),
+    hasHint: !!(document.getElementById('speedHint') && !document.getElementById('speedHint').hidden),
+    hintText: (document.getElementById('speedHint') && !document.getElementById('speedHint').hidden)
+      ? document.getElementById('speedHint').textContent : '',
     label: document.getElementById('speedValue').textContent,
     model: document.getElementById('modelSelect').value
   }))()`);
@@ -98,6 +100,14 @@ app.whenReady().then(async () => {
   await win.webContents.executeJavaScript(`document.getElementById('generateBtn').click()`);
   await new Promise(r => setTimeout(r, 400));
   check('付费模型生成 payload.speed=1.4', synthPayload && synthPayload.speed === 1.4, synthPayload);
+
+  // ElevenLabs v4：服务端不支持语速，UI 提示将使用本地保音调变速
+  config.platform = 'elevenlabs';
+  config.model = 'eleven_v4';
+  await win.loadFile(path.join(root, 'renderer', 'index.html'));
+  await new Promise(r => setTimeout(r, 500));
+  s = await readUI();
+  check('ElevenLabs v4 显示本地保音调变速提示', s.hasHint && s.hintText.includes('本地保音调变速'), s);
 
   console.log(`[SPEED UI TEST] ${passed} passed, ${failed} failed`);
   win.destroy();

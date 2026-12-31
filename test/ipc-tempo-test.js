@@ -1,7 +1,7 @@
 /**
  * IPC 全链路语速测试（Electron）
  * 覆盖：Fish 免费档不发 prosody.speed 且落盘音频本地变速；付费档保持服务端变速；
- *      服务端拒绝 prosody.speed 时本地兜底，不静默退回 1.0×
+ *      服务端拒绝 prosody.speed 时本地兜底；ElevenLabs v4 本地变速、Multilingual v2 服务端变速
  * 运行：env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe --no-sandbox test/ipc-tempo-test.js
  */
 const { app, ipcMain } = require('electron');
@@ -67,8 +67,9 @@ app.whenReady().then(async () => {
       return buf;
     }
   };
+  let platform = 'fish';
   const store = {
-    getConfig: () => ({ platform: 'fish', model: 's3-pro-free', saveDir: tmpDir, apiKey: 'k' }),
+    getConfig: () => ({ platform, model: 's3-pro-free', saveDir: tmpDir, apiKey: 'k' }),
     ensureSaveDir: () => tmpDir,
     addHistory: () => {}
   };
@@ -101,6 +102,19 @@ app.whenReady().then(async () => {
   outDur = mp3Duration(fs.readFileSync(res.filePath));
   check('服务端拒绝 prosody.speed 时本地兜底变速', Math.abs(outDur - baseDur / 1.4) < 0.12, [outDur, baseDur / 1.4]);
   fallbackMode = false;
+
+  // 4. ElevenLabs v4 + 1.4×：官方不支持服务端语速，本地保音调变速
+  platform = 'elevenlabs';
+  res = await call({ text: '测试', model: 'eleven_v4', speed: 1.4, format: 'mp3' });
+  check('ElevenLabs v4 不向服务层传 speed', lastParams.speed === 1.0, lastParams);
+  outDur = mp3Duration(fs.readFileSync(res.filePath));
+  check('ElevenLabs v4 落盘音频本地变速 ≈ 原时长 / 1.4', Math.abs(outDur - baseDur / 1.4) < 0.12, [outDur, baseDur / 1.4]);
+
+  // 5. ElevenLabs Multilingual v2 + 1.2×：服务端原生变速，不做二次变速
+  res = await call({ text: '测试', model: 'eleven_multilingual_v2', speed: 1.2, format: 'mp3' });
+  check('ElevenLabs Multilingual v2 透传 speed=1.2', lastParams.speed === 1.2, lastParams);
+  outDur = mp3Duration(fs.readFileSync(res.filePath));
+  check('ElevenLabs Multilingual v2 不做二次变速', Math.abs(outDur - baseDur) < 0.1, [outDur, baseDur]);
 
   console.log(`[IPC TEMPO TEST] ${passed} passed, ${failed} failed`);
   fs.rmSync(tmpDir, { recursive: true, force: true });
