@@ -8,8 +8,41 @@ const fs = require('fs');
 const path = require('path');
 const { ipcMain, shell, dialog } = require('electron');
 const { PLATFORMS } = require('./platform-service');
+const { FishService } = require('./fish-service');
 const { NO_SPEED_MODELS: EL_NO_SPEED_MODELS } = require('./elevenlabs-service');
 const { applyTempo } = require('./audio-tempo');
+
+/**
+ * 校验 Fish Key 是否为真正的 Fish Audio API Key 且具备 tts:write 权限
+ * 管理 Key / 其他平台 Key 不能用于合成，必须在添加前拦下，避免误激活
+ */
+async function verifyFishKey(rawKey) {
+  const key = String(rawKey || '').trim();
+  if (!key) return { ok: false, error: 'API Key 不能为空' };
+  if (!key.startsWith('sk-fish-')) {
+    return {
+      ok: false,
+      error: '这不是 Fish Audio API Key（应以 sk-fish- 开头）。管理 Key 或其他平台的 Key 不能用于合成；请在 https://fish.audio/app/api-keys 创建 Scoped Key 并勾选 Text to Speech（tts:write）'
+    };
+  }
+  try {
+    const info = await new FishService(key).getKeyInfo();
+    const scopes = Array.isArray(info.effective_scopes) ? info.effective_scopes : [];
+    if (info.key_type === 'scoped' && scopes.length && !scopes.includes('tts:write')) {
+      return {
+        ok: false,
+        error: '该 Key 缺少 tts:write（Text to Speech）权限；请在 https://fish.audio/app/api-keys 编辑该 Key，勾选 Text to Speech 后保存'
+      };
+    }
+    return { ok: true, keyInfo: info };
+  } catch (err) {
+    // 4xx 说明服务端明确拒绝该 Key；网络/5xx 不阻断离线保存
+    if (err && err.status >= 400 && err.status < 500) {
+      return { ok: false, error: err.message || String(err) };
+    }
+    return { ok: true, warning: err.message || String(err) };
+  }
+}
 
 /**
  * @param {Object} ctx
@@ -277,7 +310,15 @@ function registerIpcHandlers({ store, platformService, fishService, getWindow })
     return result;
   });
 
-  ipcMain.handle('add-api-key', (_event, params) => store.addKey(params || {}));
+  ipcMain.handle('add-api-key', async (_event, params) => {
+    const p = params || {};
+    const platform = p.platform || (platformService ? platformService.getPlatform() : 'fish');
+    if (platform === 'fish') {
+      const check = await verifyFishKey(p.key);
+      if (!check.ok) return { success: false, error: check.error };
+    }
+    return store.addKey({ ...p, platform });
+  });
   ipcMain.handle('update-api-key', (_event, params) => store.updateKey(params || {}));
   ipcMain.handle('remove-api-key', (_event, params) => store.removeKey(params || {}));
   ipcMain.handle('set-active-key', (_event, params) => store.setActiveKey(params || {}));
@@ -285,13 +326,22 @@ function registerIpcHandlers({ store, platformService, fishService, getWindow })
   /** 测试指定 Key 的连通性与额度（不切换当前 Key） */
   ipcMain.handle('test-api-key', async (_event, { platform, key } = {}) => {
     if (!key || !key.trim()) return { success: false, error: 'API Key 不能为空' };
+    const p = platform || (platformService ? platformService.getPlatform() : 'fish');
+    let keyInfo = null;
+    if (p === 'fish') {
+      const check = await verifyFishKey(key);
+      if (!check.ok) return { success: false, error: check.error };
+      keyInfo = check.keyInfo || null;
+    }
     try {
       const service = platformService
-        ? platformService.serviceFor(platform, key.trim())
+        ? platformService.serviceFor(p, key.trim())
         : (fishService ? (fishService.setApiKey(key.trim()), fishService) : null);
       if (!service) throw new Error('服务未初始化');
       const account = await service.getAccount();
-      return { success: true, account };
+      const result = { success: true, account };
+      if (keyInfo) result.keyInfo = keyInfo;
+      return result;
     } catch (err) {
       return { success: false, error: err.message || String(err) };
     }

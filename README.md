@@ -54,7 +54,7 @@
 
 任选一个或多个平台注册并获取 Key：
 
-- **Fish Audio**：访问 [fish.audio](https://fish.audio) → Get Started → Get your API key。新账号有免费额度，可直接用 `s3-pro-free` 模型
+- **Fish Audio**：访问 [fish.audio/app/api-keys](https://fish.audio/app/api-keys) → Create API Key，选 **Scoped** 并勾选 **Text to Speech**（`tts:write`），生成 `sk-fish-` 开头的 Key；新账号可用 `s3-pro-free` 模型。注意 **fish.ai（Voice Agents 控制台）创建的 Key、管理 Key 与其他平台的 Key 都不能用于 TTS**
 - **ElevenLabs**：访问 [elevenlabs.io](https://elevenlabs.io) → 头像菜单 → API Keys 创建
 
 > 💡 每个平台可添加多个 Key，在设置里备注命名（如「主账号」「备用」），额度不足时一键切换。
@@ -183,7 +183,7 @@ tts-desktop/
 
 | 问题 | 原因 | 解决 |
 |------|------|------|
-| 提示 401 | API Key 无效 | 到对应平台重新生成 Key，在设置中替换或新增 |
+| 提示 401 / 非 Fish API Key | 填了管理 Key、其他平台 Key 或已撤销的 Key（Fish 有效 Key 以 `sk-fish-` 开头，且需 `tts:write` 权限） | 在 fish.audio/app/api-keys 创建 Scoped Key 并勾选 Text to Speech；添加时客户端会用 `GET /apikey/self` 预校验并拦截无效 Key |
 | 提示 402 / 429 | 额度不足或限流 | 在设置里切换到另一个 Key，或切换平台 |
 | 合成失败 | 网络不通 | 检查网络（Fish: api.fish.audio / ElevenLabs: api.elevenlabs.io） |
 | 语速没变化 | 语速仍为 1.0× | Fish 免费档 `s3-pro-free` 与 ElevenLabs v3/v4 系列的服务端不支持语速参数，应用会自动用本地保音调变速（WSOLA），音高不变；ElevenLabs 原生变速仅 0.7–1.2，需要原生语速可选 Multilingual v2 / Flash v2.5 |

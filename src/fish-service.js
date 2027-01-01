@@ -17,7 +17,7 @@ const FALLBACK_MODELS = [
 
 const ERROR_MESSAGES = {
   400: '请求参数有误，请检查文本、音色 ID 或模型设置',
-  401: 'API Key 无效或已过期，请到设置中重新配置',
+  401: 'API Key 无效或不是 Fish Audio API Key，请到设置中重新配置',
   402: 'API 余额不足，请充值或更换为免费模型（s3-pro-free）',
   403: '没有权限访问该资源',
   404: '请求的模型或音色不存在',
@@ -60,26 +60,61 @@ class FishService {
   }
 
   /**
-   * 统一错误处理：解析响应文本，区分 JSON 错误与文本错误
+   * 统一错误处理：结合 x-fish-error-code 响应头与 JSON 错误体给出可执行的中文指引
+   * 推理网关把机器码放在响应头，平台端点（/model、/wallet 等）放在 JSON body.code
    */
   async _handleError(response) {
     let detail = '';
+    let body = {};
     try {
       const text = await response.text();
       try {
-        const json = JSON.parse(text);
-        detail = json.detail || json.message || json.error || text;
+        body = JSON.parse(text);
+        detail = body.detail || body.message || body.error || text;
       } catch {
         detail = text;
       }
     } catch {
       detail = '';
     }
+
+    const headers = response.headers || { get: () => null };
+    const code = headers.get('x-fish-error-code')
+      || body.code
+      || (response.status === 401 && /requires a fish audio api key/i.test(String(detail)) ? 'invalid_api_key' : '');
+    const requiredScope = headers.get('x-fish-required-scope')
+      || body.required_scope
+      || (Array.isArray(body.required_scopes) ? body.required_scopes.join(', ') : '');
+
     const base = ERROR_MESSAGES[response.status] || `请求失败（HTTP ${response.status}）`;
-    const msg = detail && detail !== base ? `${base}：${String(detail).slice(0, 200)}` : base;
-    const error = new Error(msg);
+    let hint = '';
+    if (code === 'invalid_api_key') {
+      hint = '当前 Key 不是有效的 Fish Audio API Key（应以 sk-fish- 开头）。管理 Key 或其他平台的 Key 不能用于合成，请在 https://fish.audio/app/api-keys 创建 Scoped Key 并勾选 Text to Speech（tts:write）';
+    } else if (code === 'missing_api_key') {
+      hint = '请求未携带有效的 Bearer Token，请检查 Key 是否填写完整';
+    } else if (code === 'insufficient_scope' || code === 'api_key_scope_forbidden') {
+      const scope = requiredScope || 'tts:write';
+      hint = `当前 Key 缺少 ${scope} 权限；fish.ai（Voice Agents 控制台）创建的 Key 不含语音权限，请在 https://fish.audio/app/api-keys 编辑或创建含 Text to Speech 的 Key`;
+    } else if (code === 'api_key_spend_limit_exceeded') {
+      hint = '该 Key 已达到自身 USD 消费上限，请在 API Keys 调高或重置消费上限';
+    } else if (response.status === 402) {
+      hint = 'API 额度不足，请到 API Billing 充值，或改用 s3-pro-free 免费模型';
+    } else if (code === 'origin_not_allowed') {
+      hint = '一次性令牌不允许当前 Origin，原生客户端铸造令牌时不要设置 allowed_origins';
+    } else if (code === 'ephemeral_token_already_used') {
+      hint = '一次性令牌已使用，请重新签发';
+    } else if (code === 'concurrency_exceeded') {
+      hint = '并发请求已达上限，请稍后重试';
+    }
+
+    const parts = [base];
+    if (hint) parts.push(hint);
+    else if (detail && detail !== base) parts.push(String(detail).slice(0, 200));
+    const error = new Error(parts.join('：'));
     error.status = response.status;
     error.detail = detail;
+    error.code = code || '';
+    error.requiredScope = requiredScope || '';
     return error;
   }
 
@@ -440,6 +475,30 @@ class FishService {
     const timeout = setTimeout(() => controller.abort(), 15000);
     try {
       const response = await fetch(`${API_BASE}/wallet/self/api-credit`, {
+        method: 'GET',
+        headers: this._headers(),
+        signal: controller.signal
+      });
+      if (!response.ok) {
+        throw await this._handleError(response);
+      }
+      return await response.json();
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  /**
+   * 自省当前 Key（GET /apikey/self）
+   * 官方推荐用它校验 Key：返回 key_type、effective_scopes、spend_limit 等；
+   * Classic 与 Scoped 均可调用，无需额外 scope。
+   */
+  async getKeyInfo() {
+    this._requireKey();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const response = await fetch(`${API_BASE}/apikey/self`, {
         method: 'GET',
         headers: this._headers(),
         signal: controller.signal

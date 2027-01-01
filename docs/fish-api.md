@@ -6,7 +6,12 @@
 ## 0. 通用约定
 
 - Base URL：**【官方】** `https://api.fish.audio`；WebSocket：`wss://api.fish.audio`。
-- 认证：**【官方】** 所有接口使用 `Authorization: Bearer <API_KEY>`。API Key 在 fish.audio 后台 Get Started 创建，仅显示一次。
+- 认证：**【官方】** 所有接口使用 `Authorization: Bearer <API_KEY>`。API Key 在 **fish.audio/app/api-keys** 创建，仅显示一次；有效 Key 以 `sk-fish-` 开头。
+- Key 类型与控制台（2027-01 核对）：**【官方】**
+  - 两类 API Key：`scoped`（推荐，显式 scope，可设 USD 消费上限，可签发 `ek-fish-` 一次性令牌）与 `classic`（默认除 `tokens:mint`、`audit_log:read` 外全部 scope）；一次性临时令牌 `ek-fish-` 由后端用带 `tokens:mint` 的 scoped key 调 `POST /v1/auth/tokens` 铸造。
+  - `fish.audio/app/api-keys` 可提供 Classic 与全部 Scoped scope（含 `tts:write`）；`fish.ai/app/api-keys`（Voice Agents 控制台）只提供 agents/models/billing/audit-log scope，**不含语音 scope**，在此创建的 Key 调 TTS 会返回 403 `insufficient_scope`（`x-fish-required-scope: tts:write`）。
+  - 管理 Key / 其他平台 Key（如 `sk-api-` 前缀）不是 Fish Audio API Key，调用 `api.fish.audio` 会返回 401 `invalid_api_key`（`x-fish-error-code: invalid_api_key`），`GET /apikey/self` 返回 `This endpoint requires a Fish Audio API key.`。
+  - **校验 Key 请用 `GET /apikey/self`**（无需额外 scope，返回 `key_type`、`effective_scopes` 与消费上限状态）；不要用公开的 `GET /model` 测活，无效 Key 在那里会被当成「未提供 Key」仍返回 200。
 - 官方提供机器可读契约 `https://api.fish.audio/openapi.json`，建议实现时以它校验收尾细节。**【官方】**
 - 音频生成按输入文本的 UTF-8 字节数计费（TTS）；并发限制按套餐：Starter（付费 < $100）5 并发，Elevated（≥ $100）15，High Volume（≥ $1,000）50。**【官方】**
 

@@ -287,9 +287,12 @@
       const q = quotaMap[k.id];
       if (q && q.error) {
         const notSet = q.error === '尚未配置 API Key';
-        const missingPerm = /缺少\s+(\w+)\s+权限/.exec(q.error);
-        quotaEl.textContent = notSet ? '未设置'
-          : (missingPerm ? '缺少 ' + missingPerm[1] + ' 权限' : '额度查询失败');
+        const missingPerm = /缺少\s+([\w:]+)\s+权限/.exec(q.error);
+        let short = '额度查询失败';
+        if (missingPerm) short = '缺少 ' + missingPerm[1] + ' 权限';
+        else if (/不是有效的 Fish Audio API Key|管理 Key/.test(q.error)) short = '非 Fish API Key';
+        else if (/无效的 API Key|401/.test(q.error)) short = 'Key 无效';
+        quotaEl.textContent = notSet ? '未设置' : short;
         if (!notSet) {
           quotaEl.classList.add('error');
           quotaEl.title = q.error;
