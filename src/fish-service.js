@@ -134,6 +134,13 @@ class FishService {
       throw new Error('文本内容不能为空');
     }
 
+    // Fish 免费档可能排队较慢，固定 120s 容易把可用响应提前掐断；
+    // 按档位与文本 UTF-8 字节数自适应，上限 5 分钟
+    const freeTier = /-free$/i.test(String(model));
+    const textBytes = Buffer.byteLength(text.trim(), 'utf8');
+    const timeoutMs = Math.min(300000, (freeTier ? 180000 : 120000) + textBytes * 80);
+    const timeoutMessage = `合成超时（已等待 ${Math.round(timeoutMs / 1000)} 秒）：${freeTier ? 'Fish 免费档当前排队较慢，' : ''}请缩短文本或稍后重试；若持续超时，可到 API Billing 充值后改用 s3-pro 付费模型`;
+
     const send = async (includeProsody) => {
       const body = {
         text: text.trim(),
@@ -149,7 +156,7 @@ class FishService {
       }
 
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 120000); // 2 分钟超时
+      const timeout = setTimeout(() => controller.abort(), timeoutMs);
       try {
         const response = await fetch(`${API_BASE}/v1/tts`, {
           method: 'POST',
@@ -169,6 +176,11 @@ class FishService {
           throw new Error('API 返回的音频数据为空');
         }
         return Buffer.from(arrayBuffer);
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          throw new Error(timeoutMessage);
+        }
+        throw err;
       } finally {
         clearTimeout(timeout);
       }
@@ -190,7 +202,7 @@ class FishService {
       }
     } catch (err) {
       if (err.name === 'AbortError') {
-        throw new Error('合成超时，请检查网络或稍后重试');
+        throw new Error(timeoutMessage);
       }
       if (err.message && (err.message.includes('fetch failed') || err.code === 'ECONNREFUSED')) {
         throw new Error('无法连接 Fish Audio 服务，请检查网络连接');
