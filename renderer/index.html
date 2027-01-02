@@ -20,7 +20,7 @@
         </div>
         <div class="brand-text">
           <h1>Fish TTS 桌面客户端</h1>
-          <p>支持 Fish Audio / ElevenLabs 双平台的文字转语音工具</p>
+          <p>支持 Fish Audio / ElevenLabs / MOSS 多平台的文字转语音工具</p>
         </div>
       </div>
       <button id="settingsBtn" class="icon-btn" type="button" title="设置" aria-label="设置">
@@ -166,7 +166,7 @@
       </div>
 
       <div class="modal-body">
-        <p class="clone-tip">上传一段干净的单人语音（建议 10~30 秒），Fish Audio 会生成一个可复用的专属音色。</p>
+        <p id="cloneTip" class="clone-tip">上传一段干净的单人语音（建议 10~30 秒），Fish Audio 会生成一个可复用的专属音色。</p>
 
         <div class="form-group">
           <label>参考音频</label>
@@ -237,6 +237,10 @@
             <button class="platform-tab" data-platform="elevenlabs" type="button" role="tab">
               <span class="platform-name">ElevenLabs</span>
               <span class="platform-desc">高自然度 · 多语种</span>
+            </button>
+            <button class="platform-tab" data-platform="moss" type="button" role="tab">
+              <span class="platform-name">MOSS</span>
+              <span class="platform-desc">中文友好 · 音色克隆</span>
             </button>
           </div>
           <p class="hint">切换平台后，模型与音色会切到该平台上次的选择。</p>

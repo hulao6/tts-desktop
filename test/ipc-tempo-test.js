@@ -116,6 +116,13 @@ app.whenReady().then(async () => {
   outDur = mp3Duration(fs.readFileSync(res.filePath));
   check('ElevenLabs Multilingual v2 不做二次变速', Math.abs(outDur - baseDur) < 0.1, [outDur, baseDur]);
 
+  // 6. MOSS 全系列不支持服务端语速：本地保音调变速
+  platform = 'moss';
+  res = await call({ text: '测试', model: 'moss-tts-2.0-flash-preview', speed: 1.4, format: 'mp3' });
+  check('MOSS 不向服务层传 speed', lastParams.speed === 1.0, lastParams);
+  outDur = mp3Duration(fs.readFileSync(res.filePath));
+  check('MOSS 落盘音频本地变速 ≈ 原时长 / 1.4', Math.abs(outDur - baseDur / 1.4) < 0.12, [outDur, baseDur / 1.4]);
+
   console.log(`[IPC TEMPO TEST] ${passed} passed, ${failed} failed`);
   fs.rmSync(tmpDir, { recursive: true, force: true });
   app.exit(failed === 0 ? 0 : 1);

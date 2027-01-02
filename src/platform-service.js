@@ -1,27 +1,32 @@
 /**
- * 平台路由层：统一管理 Fish Audio / ElevenLabs 两个 TTS 平台
+ * 平台路由层：统一管理 Fish Audio / ElevenLabs / MOSS 三个 TTS 平台
  * 对上层（IPC / UI）暴露一致的接口，按当前平台 + 当前 Key 自动分发
  */
 
 const { FishService } = require('./fish-service');
 const { ElevenLabsService } = require('./elevenlabs-service');
+const { MossService } = require('./moss-service');
 
 const PLATFORMS = [
   { id: 'fish', name: 'Fish Audio', keyHint: 'fish.audio', defaultModel: 's3-pro-free' },
-  { id: 'elevenlabs', name: 'ElevenLabs', keyHint: 'elevenlabs.io', defaultModel: 'eleven_multilingual_v2' }
+  { id: 'elevenlabs', name: 'ElevenLabs', keyHint: 'elevenlabs.io', defaultModel: 'eleven_multilingual_v2' },
+  { id: 'moss', name: 'MOSS', keyHint: 'platform.moss.cn', defaultModel: 'moss-tts-2.0-flash-preview' }
 ];
+
+const VALID_PLATFORMS = PLATFORMS.map((p) => p.id);
 
 class PlatformService {
   constructor(configStore) {
     this.store = configStore;
     this._fish = new FishService('');
     this._eleven = new ElevenLabsService('');
+    this._moss = new MossService('');
   }
 
   /** 当前平台 ID */
   getPlatform() {
     const config = this.store.getConfig();
-    return config.platform === 'elevenlabs' ? 'elevenlabs' : 'fish';
+    return VALID_PLATFORMS.includes(config.platform) ? config.platform : 'fish';
   }
 
   /** 取当前平台当前激活 Key 的明文（无可用 Key 返回空串） */
@@ -44,16 +49,18 @@ class PlatformService {
       this._eleven.setApiKey(active.key);
       return this._eleven;
     }
+    if (platform === 'moss') {
+      this._moss.setApiKey(active.key);
+      return this._moss;
+    }
     this._fish.setApiKey(active.key);
     return this._fish;
   }
 
   /** 用指定平台的指定 Key 构造服务（用于测活/额度批量查询） */
   serviceFor(platform, apiKey) {
-    if (platform === 'elevenlabs') {
-      const s = new ElevenLabsService(apiKey);
-      return s;
-    }
+    if (platform === 'elevenlabs') return new ElevenLabsService(apiKey);
+    if (platform === 'moss') return new MossService(apiKey);
     return new FishService(apiKey);
   }
 

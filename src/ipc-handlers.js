@@ -146,11 +146,13 @@ function registerIpcHandlers({ store, platformService, fishService, getWindow })
       const model = params.model || config.model || '';
       const platform = config.platform || 'fish';
       // 服务端不支持语速的场景：Fish 免费档（拒绝 prosody.speed 400）、
-      // ElevenLabs v3/v4 系列（官方不支持 voice_settings.speed）
+      // ElevenLabs v3/v4 系列（官方不支持 voice_settings.speed）、
+      // MOSS 全系列（官方 /v1/audio/speech 无 speed 字段）
       // 均不改请求语速，合成后用本地 WSOLA 保音调变速，确保滑块真实生效
-      const freeFish = platform !== 'elevenlabs' && /-free$/i.test(String(model));
+      const freeFish = platform === 'fish' && /-free$/i.test(String(model));
       const elLocalTempo = platform === 'elevenlabs' && EL_NO_SPEED_MODELS.includes(String(model));
-      const localTempo = freeFish || elLocalTempo;
+      const mossLocalTempo = platform === 'moss';
+      const localTempo = freeFish || elLocalTempo || mossLocalTempo;
       const requestParams = localTempo ? Object.assign({}, params, { speed: 1.0 }) : params;
       let audioBuffer = await svc.synthesize(requestParams);
       const speed = Number(params.speed);

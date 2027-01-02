@@ -98,8 +98,13 @@ async function main() {
 
   // ===== 5. ConfigStore 多 Key CRUD（用 Electron 环境） =====
   // 该部分在 electron 测试脚本中运行，这里用纯 fs 结构验证平台清单
-  check('平台清单含 fish 与 elevenlabs', PLATFORMS.length === 2 && PLATFORMS[0].id === 'fish' && PLATFORMS[1].id === 'elevenlabs');
+  check('平台清单含 fish / elevenlabs / moss', PLATFORMS.length === 3
+    && PLATFORMS.map((p) => p.id).join(',') === 'fish,elevenlabs,moss', PLATFORMS);
   check('默认 ElevenLabs 模型正确', DEFAULT_MODEL === 'eleven_multilingual_v2');
+  const { MossService } = require('../src/moss-service');
+  const router = new PlatformService({ getConfig: () => ({ platform: 'moss', accounts: { moss: { keys: [] } } }) });
+  check('平台路由 serviceFor 支持 moss', router.serviceFor('moss', 'k') instanceof MossService);
+  check('MOSS 默认模型正确', PLATFORMS.find((p) => p.id === 'moss').defaultModel === 'moss-tts-2.0-flash-preview');
 
   global.fetch = originalFetch;
   console.log('\n[MULTI-PLATFORM TEST] 通过 ' + pass + ' 项，失败 ' + fail + ' 项');

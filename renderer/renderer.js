@@ -49,6 +49,7 @@
     // 音色克隆
     openCloneBtn: $('openCloneBtn'),
     cloneOverlay: $('cloneOverlay'),
+    cloneTip: $('cloneTip'),
     closeCloneBtn: $('closeCloneBtn'),
     cancelCloneBtn: $('cancelCloneBtn'),
     chooseAudioBtn: $('chooseAudioBtn'),
@@ -182,11 +183,16 @@
   }
 
   // ---------- 多平台 / 多 Key / 额度 ----------
-  const PLATFORM_NAMES = { fish: 'Fish Audio', elevenlabs: 'ElevenLabs' };
+  const PLATFORM_NAMES = { fish: 'Fish Audio', elevenlabs: 'ElevenLabs', moss: 'MOSS' };
+  const KEY_HINTS = {
+    fish: '前往 <strong>fish.audio</strong> 获取 API Key（sk-fish- 开头）。可添加多个 Key，额度不足时手动切换。',
+    elevenlabs: '前往 <strong>elevenlabs.io</strong> → API Keys 获取。可添加多个 Key，额度不足时手动切换。',
+    moss: '前往 <strong>platform.moss.cn</strong> → API Key 管理平台获取。MOSS 不提供余额查询 API，用量与积分请在控制台查看。'
+  };
   let platformInfo = { platforms: [], current: 'fish' };
 
   function currentPlatform() {
-    return config.platform === 'elevenlabs' ? 'elevenlabs' : 'fish';
+    return PLATFORM_NAMES[config.platform] ? config.platform : 'fish';
   }
 
   /** 渲染平台 tab 选中态 */
@@ -196,9 +202,7 @@
       btn.classList.toggle('active', btn.getAttribute('data-platform') === p);
     });
     dom.keyListLabel.textContent = PLATFORM_NAMES[p] + ' API Key 管理';
-    dom.keyHint.innerHTML = p === 'elevenlabs'
-      ? '前往 <strong>elevenlabs.io</strong> → API Keys 获取。可添加多个 Key，额度不足时手动切换。'
-      : '前往 <strong>fish.audio</strong> 获取 API Key。可添加多个 Key，额度不足时手动切换。';
+    dom.keyHint.innerHTML = KEY_HINTS[p] || KEY_HINTS.fish;
   }
 
   /** 格式化额度数字 */
@@ -227,6 +231,15 @@
       dom.quotaHint.textContent = notSet
         ? '在下方添加 API Key 并设为当前后即可查看额度'
         : quota.error;
+      return;
+    }
+    if (quota.quotaUnsupported) {
+      dom.quotaText.textContent = '积分制（控制台查看）';
+      dom.quotaPct.textContent = '';
+      dom.quotaFill.style.width = '0%';
+      dom.quotaFill.className = 'quota-fill';
+      dom.quotaHint.textContent = quota.hint || '该平台未提供余额查询 API';
+      dom.quotaHint.title = dom.quotaHint.textContent;
       return;
     }
     const used = Number(quota.used) || 0;
@@ -285,7 +298,10 @@
       const quotaEl = document.createElement('span');
       quotaEl.className = 'key-quota';
       const q = quotaMap[k.id];
-      if (q && q.error) {
+      if (q && q.quotaUnsupported) {
+        quotaEl.textContent = '控制台查看';
+        quotaEl.title = q.hint || '该平台未提供余额查询 API';
+      } else if (q && q.error) {
         const notSet = q.error === '尚未配置 API Key';
         const missingPerm = /缺少\s+([\w:]+)\s+权限/.exec(q.error);
         let short = '额度查询失败';
@@ -444,14 +460,17 @@
   function updateSpeedLabel() {
     dom.speedValue.textContent = Number(dom.speedRange.value).toFixed(1) + '×';
     if (!dom.speedHint) return;
-    // 与 src/elevenlabs-service.js 的 NO_SPEED_MODELS 保持一致，仅用于前端提示
-    const elNoServerSpeed = currentPlatform() === 'elevenlabs'
+    // 与 src/elevenlabs-service.js 的 NO_SPEED_MODELS、src/moss-service.js 保持一致
+    const p = currentPlatform();
+    const elNoServerSpeed = p === 'elevenlabs'
       && ['eleven_v3', 'eleven_v3_conversational', 'eleven_v4', 'eleven_v4_turbo']
         .includes(String(dom.modelSelect.value || ''));
-    dom.speedHint.hidden = !elNoServerSpeed;
-    dom.speedHint.textContent = elNoServerSpeed
-      ? '该模型不支持服务端语速，将用本地保音调变速（音高不变）'
-      : '';
+    const mossNoServerSpeed = p === 'moss';
+    const localTempo = elNoServerSpeed || mossNoServerSpeed;
+    dom.speedHint.hidden = !localTempo;
+    dom.speedHint.textContent = mossNoServerSpeed
+      ? 'MOSS 不支持服务端语速，将用本地保音调变速（音高不变）'
+      : (elNoServerSpeed ? '该模型不支持服务端语速，将用本地保音调变速（音高不变）' : '');
   }
 
   /** 把配置写入界面（下拉框选项可能尚未加载，先记录目标值） */
@@ -850,6 +869,14 @@
     dom.cloneDescInput.value = '';
     dom.cloneTextsInput.value = '';
     dom.cloneStatus.hidden = true;
+    if (dom.cloneTip) {
+      const p = currentPlatform();
+      dom.cloneTip.textContent = p === 'moss'
+        ? '上传 1 段干净的单人语音（wav / mp3 / m4a / flac，≤10 MB、≤30 秒），MOSS 会注册为可复用的专属音色。'
+        : (p === 'elevenlabs'
+          ? '上传一段干净的单人语音（建议 10~30 秒），ElevenLabs 会生成一个可复用的专属音色。'
+          : '上传一段干净的单人语音（建议 10~30 秒），Fish Audio 会生成一个可复用的专属音色。');
+    }
     renderSelectedAudio();
     dom.cloneOverlay.hidden = false;
   }
@@ -1007,16 +1034,18 @@
       state.className = 'voice-state ' + (readyStates.includes(voice.state) ? 'ready' : (voice.state === 'failed' ? 'failed' : 'pending'));
       state.textContent = voice.state ? translateVoiceState(voice.state) : '';
 
-      const del = document.createElement('button');
-      del.className = 'voice-delete';
-      del.type = 'button';
-      del.title = '删除音色';
-      del.textContent = '×';
-      del.addEventListener('click', function () { deleteVoice(voice); });
-
       li.appendChild(name);
       li.appendChild(state);
-      li.appendChild(del);
+      // MOSS 官方未提供删除音色接口
+      if (currentPlatform() !== 'moss') {
+        const del = document.createElement('button');
+        del.className = 'voice-delete';
+        del.type = 'button';
+        del.title = '删除音色';
+        del.textContent = '×';
+        del.addEventListener('click', function () { deleteVoice(voice); });
+        li.appendChild(del);
+      }
       dom.myVoiceList.appendChild(li);
     });
   }

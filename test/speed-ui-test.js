@@ -24,16 +24,18 @@ app.whenReady().then(async () => {
         keys: [{ id: 'k1', alias: 'pc', key: 'fish_key', enabled: true, hasKey: true }],
         activeKeyId: 'k1', model: 's3-pro-free', voiceId: '', quota: null
       },
-      elevenlabs: { keys: [], activeKeyId: '', model: 'eleven_multilingual_v2', voiceId: '', quota: null }
+      elevenlabs: { keys: [], activeKeyId: '', model: 'eleven_multilingual_v2', voiceId: '', quota: null },
+      moss: { keys: [], activeKeyId: '', model: 'moss-tts-2.0-flash-preview', voiceId: '', quota: null }
     }
   };
+  let models = [
+    { id: 's3-pro-free', name: 'S3 Pro Free' },
+    { id: 's3-pro', name: 'S3 Pro' }
+  ];
 
   ipcMain.handle('get-config', m(config));
   ipcMain.handle('get-platforms', m({ platforms: [], current: 'fish' }));
-  ipcMain.handle('get-models', m([
-    { id: 's3-pro-free', name: 'S3 Pro Free' },
-    { id: 's3-pro', name: 'S3 Pro' }
-  ]));
+  ipcMain.handle('get-models', () => models);
   ipcMain.handle('get-voices', m([]));
   ipcMain.handle('get-my-voices', m({ success: true, voices: [] }));
   ipcMain.handle('get-history', m([]));
@@ -108,6 +110,17 @@ app.whenReady().then(async () => {
   await new Promise(r => setTimeout(r, 500));
   s = await readUI();
   check('ElevenLabs v4 显示本地保音调变速提示', s.hasHint && s.hintText.includes('本地保音调变速'), s);
+
+  // MOSS：官方不支持服务端语速，UI 明确提示本地保音调变速
+  config.platform = 'moss';
+  config.model = 'moss-tts-2.0-flash-preview';
+  models = [{ id: 'moss-tts-2.0-flash-preview', name: 'MOSS TTS 2.0 Flash' }];
+  await win.loadFile(path.join(root, 'renderer', 'index.html'));
+  await new Promise(r => setTimeout(r, 500));
+  s = await readUI();
+  check('MOSS 显示本地保音调变速提示', s.hasHint && s.hintText.includes('MOSS 不支持服务端语速'), s);
+  check('MOSS 平台 tab 为选中态', await win.webContents.executeJavaScript(
+    `document.querySelector('.platform-tab[data-platform="moss"]').classList.contains('active')`));
 
   console.log(`[SPEED UI TEST] ${passed} passed, ${failed} failed`);
   win.destroy();

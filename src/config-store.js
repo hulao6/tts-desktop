@@ -1,7 +1,7 @@
 /**
  * 本地配置与历史记录存储模块
  * - API Key 使用 Electron safeStorage 进行系统级加密（Windows DPAPI / macOS Keychain）
- * - 支持双平台（Fish Audio / ElevenLabs）、每平台多个 API Key
+ * - 支持多平台（Fish Audio / ElevenLabs / MOSS）、每平台多个 API Key
  * - 配置与历史记录以 JSON 文件保存在用户数据目录
  */
 
@@ -22,9 +22,16 @@ const DEFAULT_CONFIG = {
   platform: 'fish',
   accounts: {
     fish: { keys: [], activeKeyId: '', model: 's3-pro-free', voiceId: '', quota: null },
-    elevenlabs: { keys: [], activeKeyId: '', model: 'eleven_multilingual_v2', voiceId: '', quota: null }
+    elevenlabs: { keys: [], activeKeyId: '', model: 'eleven_multilingual_v2', voiceId: '', quota: null },
+    moss: { keys: [], activeKeyId: '', model: 'moss-tts-2.0-flash-preview', voiceId: '', quota: null }
   }
 };
+
+const PLATFORM_IDS = Object.keys(DEFAULT_CONFIG.accounts);
+
+function normalizePlatform(p) {
+  return PLATFORM_IDS.includes(p) ? p : 'fish';
+}
 
 /** 生成 Key 的唯一 ID */
 function newKeyId() {
@@ -72,7 +79,8 @@ class ConfigStore {
           voiceId: config.referenceId || '',
           quota: null
         },
-        elevenlabs: { keys: [], activeKeyId: '', model: 'eleven_multilingual_v2', voiceId: '', quota: null }
+        elevenlabs: { keys: [], activeKeyId: '', model: 'eleven_multilingual_v2', voiceId: '', quota: null },
+        moss: { keys: [], activeKeyId: '', model: 'moss-tts-2.0-flash-preview', voiceId: '', quota: null }
       };
       config.platform = 'fish';
       fs.writeFileSync(this.configPath, JSON.stringify(config, null, 2), 'utf-8');
@@ -137,14 +145,14 @@ class ConfigStore {
 
     // 确保 accounts 结构完整
     const diskAccounts = config.accounts || {};
-    config.accounts = {
-      fish: { ...DEFAULT_CONFIG.accounts.fish, ...(diskAccounts.fish || {}) },
-      elevenlabs: { ...DEFAULT_CONFIG.accounts.elevenlabs, ...(diskAccounts.elevenlabs || {}) }
-    };
+    config.accounts = {};
+    for (const p of PLATFORM_IDS) {
+      config.accounts[p] = { ...DEFAULT_CONFIG.accounts[p], ...(diskAccounts[p] || {}) };
+    }
 
     // 注入解密后的 Key
     const keyMap = this._readKeys();
-    for (const p of ['fish', 'elevenlabs']) {
+    for (const p of PLATFORM_IDS) {
       const acc = config.accounts[p];
       acc.keys = Array.isArray(acc.keys) ? acc.keys : [];
       acc.keys.forEach((k) => { k.key = keyMap[k.id] || ''; });
@@ -161,12 +169,12 @@ class ConfigStore {
     }
 
     // 顶层字段镜像：当前平台当前 Key
-    const platform = config.platform === 'elevenlabs' ? 'elevenlabs' : 'fish';
+    const platform = normalizePlatform(config.platform);
     config.platform = platform;
     const acc = config.accounts[platform];
     const active = acc.keys.find((k) => k.id === acc.activeKeyId && k.enabled) || acc.keys.find((k) => k.enabled);
     config.apiKey = active ? (active.key || '') : '';
-    config.model = acc.model || (platform === 'fish' ? 's3-pro-free' : DEFAULT_CONFIG.accounts.elevenlabs.model);
+    config.model = acc.model || DEFAULT_CONFIG.accounts[platform].model;
     config.referenceId = acc.voiceId || '';
 
     if (!config.saveDir) {
@@ -190,7 +198,7 @@ class ConfigStore {
       const oldKeyMap = this._readKeys();
       const nextAccounts = {};
       const keyMap = {};
-      for (const p of ['fish', 'elevenlabs']) {
+      for (const p of PLATFORM_IDS) {
         const src = incomingAccounts[p] || DEFAULT_CONFIG.accounts[p];
         const keys = Array.isArray(src.keys) ? src.keys : [];
         const cleanKeys = [];
@@ -218,14 +226,14 @@ class ConfigStore {
       // 兼容旧调用：saveConfig({ apiKey: 'xxx', model: '...' })
       // 未传 accounts 且传了 model/referenceId 时，反向同步到当前平台账户
       if (!accounts) {
-        const targetPlatform = platform || existing.platform || 'fish';
+        const targetPlatform = normalizePlatform(platform || existing.platform);
         if (typeof rest.model === 'string') nextAccounts[targetPlatform].model = rest.model;
         if (typeof rest.referenceId === 'string') nextAccounts[targetPlatform].voiceId = rest.referenceId;
       }
 
       // 传入 accounts 时以 accounts 为权威，忽略镜像 apiKey，避免覆盖当前 Key
       if (typeof apiKey === 'string' && !accounts) {
-        const targetPlatform = platform || existing.platform || 'fish';
+        const targetPlatform = normalizePlatform(platform || existing.platform);
         const acc = nextAccounts[targetPlatform];
         if (apiKey.trim()) {
           const active = acc.keys.find((k) => k.id === acc.activeKeyId) || acc.keys[0];
@@ -249,13 +257,13 @@ class ConfigStore {
       const mergedMap = { ...oldKeyMap, ...keyMap };
       // 清理已删除的 Key
       const allIds = new Set();
-      for (const p of ['fish', 'elevenlabs']) nextAccounts[p].keys.forEach((k) => allIds.add(k.id));
+      for (const p of PLATFORM_IDS) nextAccounts[p].keys.forEach((k) => allIds.add(k.id));
       for (const id of Object.keys(mergedMap)) if (!allIds.has(id)) delete mergedMap[id];
 
       this._writeKeys(mergedMap);
 
       // 顶层 apiKey 单独加密（兼容旧文件与旧测试）
-      const currentPlatform = platform || existing.platform || 'fish';
+      const currentPlatform = normalizePlatform(platform || existing.platform);
       const curAcc = nextAccounts[currentPlatform];
       const curActive = curAcc.keys.find((k) => k.id === curAcc.activeKeyId) || curAcc.keys[0];
       const plainCurrent = curActive ? (mergedMap[curActive.id] || '') : '';
@@ -290,7 +298,7 @@ class ConfigStore {
   /** 添加 Key：{ platform, alias, key } */
   addKey({ platform, alias, key }) {
     try {
-      const p = platform === 'elevenlabs' ? 'elevenlabs' : 'fish';
+      const p = normalizePlatform(platform);
       if (!key || !key.trim()) return { success: false, error: 'API Key 不能为空' };
       const config = this.getConfig();
       const acc = config.accounts[p];
@@ -311,7 +319,7 @@ class ConfigStore {
   /** 更新 Key：{ platform, id, alias, key, enabled }（key 为空表示不改） */
   updateKey({ platform, id, alias, key, enabled }) {
     try {
-      const p = platform === 'elevenlabs' ? 'elevenlabs' : 'fish';
+      const p = normalizePlatform(platform);
       const config = this.getConfig();
       const acc = config.accounts[p];
       const target = acc.keys.find((k) => k.id === id);
@@ -331,7 +339,7 @@ class ConfigStore {
   /** 删除 Key */
   removeKey({ platform, id }) {
     try {
-      const p = platform === 'elevenlabs' ? 'elevenlabs' : 'fish';
+      const p = normalizePlatform(platform);
       const config = this.getConfig();
       const acc = config.accounts[p];
       acc.keys = acc.keys.filter((k) => k.id !== id);
@@ -351,7 +359,7 @@ class ConfigStore {
   /** 设为当前 Key */
   setActiveKey({ platform, id }) {
     try {
-      const p = platform === 'elevenlabs' ? 'elevenlabs' : 'fish';
+      const p = normalizePlatform(platform);
       const config = this.getConfig();
       const acc = config.accounts[p];
       const target = acc.keys.find((k) => k.id === id);
@@ -369,7 +377,7 @@ class ConfigStore {
   /** 切换平台 */
   setPlatform(platform) {
     try {
-      const p = platform === 'elevenlabs' ? 'elevenlabs' : 'fish';
+      const p = normalizePlatform(platform);
       const config = this.getConfig();
       config.platform = p;
       config.model = config.accounts[p].model;
@@ -383,7 +391,7 @@ class ConfigStore {
   /** 缓存某平台的额度信息 */
   setQuota(platform, quota) {
     try {
-      const p = platform === 'elevenlabs' ? 'elevenlabs' : 'fish';
+      const p = normalizePlatform(platform);
       const config = this.getConfig();
       config.accounts[p].quota = quota || null;
       config.platform = p;
